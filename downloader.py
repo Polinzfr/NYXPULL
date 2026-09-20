@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import logging
 import re
 import shutil
 import threading
@@ -20,9 +21,29 @@ from PIL import Image
 
 from i18n import AUDIO_FORMATS, VIDEO_FORMATS
 
+logger = logging.getLogger(__name__)
+
+# Passed as ydl_opts["logger"] so yt-dlp's own warning/error messages (where
+# the real cause of a failure usually is) end up in the log files.
+_YDL_LOGGER = logging.getLogger("yt-dlp")
+
+# Placeholder titles used when yt-dlp doesn't provide one.
+UNKNOWN_TITLE = "Unknown Title"
+HIDDEN_VIDEO_TITLE = "Hidden/Deleted Video"
+
 
 class DownloadError(Exception):
-    """Generic download error."""
+    """Generic download error.
+
+    key/params: optional i18n key (an "err_*" entry in i18n.py) and its format
+    parameters. The UI uses them to show the message in the user's language
+    (I18n.exception_message); str(exc) is always an English fallback.
+    """
+
+    def __init__(self, message: str = "", /, *, key: Optional[str] = None, **params: object) -> None:
+        super().__init__(message)
+        self.key = key
+        self.params = params
 
 
 class FFmpegNotFoundError(DownloadError):
@@ -171,13 +192,13 @@ class _AudioBitrateDowngradePP(FFmpegPostProcessor):
             if Path(temp_path).exists():
                 Path(temp_path).unlink(missing_ok=True)
             self.report_warning(
-                f"Ses kalitesi düşürme başarısız oldu, orijinal dosya korunuyor: {exc}"
+                f"Audio quality reduction failed, keeping the original file: {exc}"
             )
             return [], info
 
         Path(filepath).unlink(missing_ok=True)
         Path(temp_path).rename(filepath)
-        self.to_screen(f"Ses kalitesi {self._target_abr}k değerine düşürüldü.")
+        self.to_screen(f"Audio quality reduced to {self._target_abr}k.")
         return [], info
 
 
@@ -185,9 +206,9 @@ def check_ffmpeg() -> None:
     "Checks whether FFmpeg is installed on the system."
     if not shutil.which("ffmpeg"):
         raise FFmpegNotFoundError(
-            "FFmpeg sistemde bulunamadı."
-            "Lütfen https://ffmpeg.org/download.html adresinden kurun."
-            "ve PATH değişkenine ekleyin."
+            "FFmpeg was not found on your system. Please install it from "
+            "https://ffmpeg.org/download.html and add it to your PATH.",
+            key="err_ffmpeg_missing",
         )
 
 
@@ -240,18 +261,22 @@ def format_count(value: Optional[int]) -> str:
     return str(value)
 
 
-def format_upload_date(raw_date: str, language: str = "tr") -> str:
+_MONTH_ABBREVIATIONS = {
+    "tr": ["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"],
+    "de": ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"],
+    "es": ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"],
+}
+
+
+def format_upload_date(raw_date: str, language: str = "en") -> str:
     """Converts a yt-dlp upload_date (YYYYMMDD) value to a readable date."""
     if not raw_date or len(raw_date) != 8:
         return "—"
     try:
         dt = datetime.strptime(raw_date, "%Y%m%d")
-        if language == "en":
+        months = _MONTH_ABBREVIATIONS.get(language)
+        if months is None:  # English and any language without its own list
             return dt.strftime("%b %d, %Y")
-        months = [
-            "Oca", "Şub", "Mar", "Nis", "May", "Haz",
-            "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara",
-        ]
         return f"{dt.day} {months[dt.month - 1]} {dt.year}"
     except ValueError:
         return raw_date
@@ -473,26 +498,30 @@ def _map_exception(exc: Exception, ydl_opts: Optional[dict] = None) -> DownloadE
     if isinstance(exc, yt_dlp.utils.DownloadError):
         if "ffmpeg" in message_lower or "ffprobe" in message_lower:
             return FFmpegNotFoundError(
-                "FFmpeg bulunamadı veya çalıştırılamadı. Lütfen kurulumu kontrol edin."
+                "FFmpeg was not found or could not be run. Please check your installation.",
+                key="err_ffmpeg_failed",
             )
         if "requested format is not available" in message_lower:
             return DownloadError(
-                "Seçilen kalite bu video için mevcut değil. "
-                "Daha düşük bir kalite veya 'En Yüksek' seçeneğini deneyin."
+                "The selected quality is not available for this video. "
+                "Try a lower quality or the 'Best' option.",
+                key="err_quality_unavailable",
             )
         if any(
             keyword in message_lower
             for keyword in ("unable to download", "network", "connection", "timed out")
         ):
             return NetworkError(
-                "Ağ bağlantısı hatası. İnternet bağlantınızı kontrol edip tekrar deneyin."
+                "Network connection error. Check your internet connection and try again.",
+                key="err_network",
             )
         if any(
             keyword in message_lower
             for keyword in ("unsupported url", "invalid", "no video", "private video")
         ):
             return InvalidURLError(
-                "Geçersiz veya desteklenmeyen link. Desteklenen sitelerden bir link deneyin."
+                "Invalid or unsupported link. Try a link from a supported site.",
+                key="err_invalid_link",
             )
         # Instagram's "empty media response" is the one case where the fix
         # is specifically a browser session/cookies — routed to a concrete,
@@ -506,24 +535,26 @@ def _map_exception(exc: Exception, ydl_opts: Optional[dict] = None) -> DownloadE
                 # would be false. The real cause is most likely an expired
                 # or invalid cookie.
                 return DownloadError(
-                    "Yüklenen çerez dosyası ile Instagram oturumu doğrulanamadı. "
-                    "Lütfen cookies.txt dosyanızı yenileyin (Instagram'a tekrar "
-                    "giriş yapıp tarayıcınızdan yeniden dışa aktarın) ya da "
-                    "Ayarlar'dan farklı bir çerez kaynağı seçin."
+                    "Could not verify the Instagram session with the provided cookies. "
+                    "Please refresh your cookies.txt (log in to Instagram again and "
+                    "re-export it from your browser) or choose a different cookie "
+                    "source in Settings.",
+                    key="err_instagram_cookie_invalid",
                 )
             return DownloadError(
-                "Instagram videolarını indirebilmek için Ayarlar menüsünden "
-                "çerez (cookies) kaynağını seçmeniz veya bir cookies.txt "
-                "dosyası tanımlamanız gerekmektedir."
+                "To download Instagram videos, choose a cookie source in "
+                "Settings or provide a cookies.txt file.",
+                key="err_instagram_cookie_required",
             )
         # TikTok's "status code 0" happens when we fail its web bot-
         # protection/JS challenge (see providers.py:TikTokProvider —
         # largely mitigated when curl_cffi impersonate is installed).
         if "status code 0" in message_lower and "video not available" in message_lower:
             return DownloadError(
-                "TikTok bu videoyu vermeyi reddetti (bot koruması). "
-                "yt-dlp'nin güncel olduğundan emin olun; sorun sürerse "
-                "birkaç dakika sonra tekrar deneyin."
+                "TikTok refused to serve this video (bot protection). Make sure "
+                "yt-dlp is up to date; if the problem persists, try again in a "
+                "few minutes.",
+                key="err_tiktok_refused",
             )
         # If we got here, _run_with_cookie_fallback's automatic retries
         # (see _is_tiktok_transient_challenge_error) were already exhausted
@@ -531,23 +562,24 @@ def _map_exception(exc: Exception, ydl_opts: Optional[dict] = None) -> DownloadE
         # impersonate active, this page is nearly impossible to pass.
         if any(marker in message_lower for marker in _TIKTOK_TRANSIENT_CHALLENGE_MARKERS):
             return DownloadError(
-                "TikTok, bu isteği bir bot-koruması/doğrulama sayfasıyla "
-                "engelledi (birkaç otomatik tekrar denemesine rağmen). Bunu "
-                "aşmak için: (1) sisteminizde yt-dlp'nin desteklediği bir "
-                "curl_cffi sürümü kurulu olduğundan emin olun — TLS "
-                "seviyesinde gerçek bir tarayıcı taklidi yapılmadan bu "
-                "koruma çoğu zaman geçilemiyor; ya da (2) Ayarlar'dan "
-                "TikTok için geçerli bir çerez kaynağı (giriş yapılmış "
-                "tarayıcı ya da güncel bir cookies.txt) seçin. Sorun "
-                "sürerse birkaç dakika sonra tekrar deneyin."
+                "TikTok blocked this request with a bot-protection/verification "
+                "page (despite several automatic retries). To get past it: (1) "
+                "make sure a curl_cffi version supported by yt-dlp is installed "
+                "— without real browser impersonation at the TLS level this "
+                "protection usually can't be passed; or (2) choose a valid "
+                "cookie source for TikTok in Settings (a logged-in browser or "
+                "an up-to-date cookies.txt). If the problem persists, try again "
+                "in a few minutes.",
+                key="err_tiktok_challenge",
             )
         if any(
             keyword in message_lower
             for keyword in ("confirm your age", "age-restricted", "age restricted")
         ):
             return DownloadError(
-                "Bu video yaş sınırlaması içeriyor. Bu tür videoları indirebilmek "
-                "için tarayıcı oturumu (cookie) entegrasyonu gerekiyor."
+                "This video is age-restricted. Downloading such videos requires "
+                "browser session (cookie) integration.",
+                key="err_age_restricted",
             )
         if any(
             keyword in message_lower
@@ -560,14 +592,16 @@ def _map_exception(exc: Exception, ydl_opts: Optional[dict] = None) -> DownloadE
             )
         ):
             return DownloadError(
-                "Bu içerik oturum açmayı veya ek doğrulama gerektiriyor "
-                "(bot koruması / bölge kısıtlaması). Tarayıcı oturumu (cookie) "
-                "entegrasyonu ile tekrar denenebilir."
+                "This content requires login or additional verification (bot "
+                "protection / region restriction). It may work if you retry with "
+                "browser session (cookie) integration.",
+                key="err_login_required",
             )
 
     if isinstance(exc, (ConnectionError, TimeoutError, OSError)):
         return NetworkError(
-            "Ağ bağlantısı hatası. İnternet bağlantınızı kontrol edip tekrar deneyin."
+            "Network connection error. Check your internet connection and try again.",
+            key="err_network",
         )
 
     # Defensive length cap: even for an error matching none of the patterns
@@ -575,7 +609,9 @@ def _map_exception(exc: Exception, ydl_opts: Optional[dict] = None) -> DownloadE
     # technical wall of text.
     if len(message) > 220:
         message = message[:220] + "..."
-    return DownloadError(f"Beklenmeyen bir hata oluştu: {message}")
+    return DownloadError(
+        f"An unexpected error occurred: {message}", key="err_unexpected", message=message
+    )
 
 
 def _sanitize_text(value: Optional[str], fallback: str = "") -> str:
@@ -595,7 +631,7 @@ def _sanitize_text(value: Optional[str], fallback: str = "") -> str:
         # for a safe placeholder instead of raising.
         cleaned = value.encode("utf-8", errors="replace").decode("utf-8")
     except Exception as exc:
-        print(f"[downloader] Text sanitization error, raw value: {value!r} -> {exc}")
+        logger.warning("Text sanitization error, raw value: %.200r -> %s", value, exc)
         return fallback
 
     # Strip control characters (except newline/tab) — these can also cause
@@ -612,7 +648,7 @@ def _build_video_info(info: dict) -> VideoInfo:
     redundant second network request is needed.
     """
     try:
-        title = _sanitize_text(info.get("title"), fallback="Bilinmeyen Başlık")
+        title = _sanitize_text(info.get("title"), fallback=UNKNOWN_TITLE)
         duration = int(info.get("duration") or 0)
         thumbnail_url = info.get("thumbnail") or ""
         thumbnail_image = _load_thumbnail(thumbnail_url)
@@ -625,9 +661,11 @@ def _build_video_info(info: dict) -> VideoInfo:
     except Exception as exc:
         # On unexpected malformed data, log the raw payload and return a
         # safe fallback VideoInfo instead of crashing silently.
-        print(f"[downloader] _build_video_info error: {exc}. Raw data keys: {list(info.keys())}")
+        logger.error(
+            "_build_video_info error: %s. Raw data keys: %s", exc, list(info.keys()), exc_info=True
+        )
         return VideoInfo(
-            title="Bilinmeyen Başlık",
+            title=UNKNOWN_TITLE,
             duration=0,
             thumbnail_url="",
             platform=_resolve_platform(info) if isinstance(info, dict) else "Bilinmeyen",
@@ -752,19 +790,16 @@ def _run_with_cookie_fallback(ydl_opts: dict, action: Callable[["yt_dlp.YoutubeD
         except yt_dlp.utils.DownloadError as exc:
             if _is_tiktok_transient_challenge_error(exc) and attempt < max_challenge_attempts:
                 wait_seconds = 2 * attempt
-                print(
-                    f"[downloader] TikTok returned a transient block/bot-protection "
-                    f"page, retrying in {wait_seconds}s "
-                    f"(attempt {attempt + 1}/{max_challenge_attempts})..."
+                logger.warning(
+                    "TikTok returned a transient block/bot-protection page, "
+                    "retrying in %ss (attempt %s/%s)...",
+                    wait_seconds, attempt + 1, max_challenge_attempts,
                 )
                 time.sleep(wait_seconds)
                 continue
             if "cookiesfrombrowser" not in ydl_opts or not _is_cookie_related_error(exc):
                 raise
-            print(
-                f"[downloader] Cookie extraction/lock error, retrying without "
-                f"cookies: {exc}"
-            )
+            logger.warning("Cookie extraction/lock error, retrying without cookies: %s", exc)
             fallback_opts = dict(ydl_opts)
             fallback_opts.pop("cookiesfrombrowser", None)
             with yt_dlp.YoutubeDL(fallback_opts) as ydl:
@@ -780,12 +815,13 @@ def analyze_url(url: str, extra_ydl_opts: Optional[dict] = None) -> VideoInfo:
     """
     url = url.strip()
     if not url:
-        raise InvalidURLError("Lütfen geçerli bir link girin.")
+        raise InvalidURLError("Please enter a valid link.", key="err_enter_valid_link")
 
     ydl_opts = _merge_ydl_opts(
         {
             "quiet": False,
             "no_warnings": False,
+            "logger": _YDL_LOGGER,
             "skip_download": True,
             "socket_timeout": 15,
         },
@@ -796,12 +832,13 @@ def analyze_url(url: str, extra_ydl_opts: Optional[dict] = None) -> VideoInfo:
         info = _run_with_cookie_fallback(ydl_opts, lambda ydl: ydl.extract_info(url, download=False))
 
         if info is None:
-            raise InvalidURLError("Medya bilgileri alınamadı.")
+            raise InvalidURLError("Could not retrieve the media information.", key="err_no_media_info")
 
         return _build_video_info(info)
     except DownloadError:
         raise
     except Exception as exc:
+        logger.error("URL analysis failed (%s): %s", type(exc).__name__, _strip_ansi(str(exc)))
         raise _map_exception(exc, ydl_opts) from exc
 
 
@@ -868,9 +905,9 @@ def _build_playlist_info(flat_info: dict) -> PlaylistInfo:
 
             raw_title = _sanitize_text(entry.get("title"))
             if not raw_title:
-                title = f"Bilinmeyen Başlık #{idx}"
+                title = f"{UNKNOWN_TITLE} #{idx}"
             elif raw_title.lower() in PRIVATE_TITLE_MARKERS:
-                title = "Gizli/Silinmiş Video"
+                title = HIDDEN_VIDEO_TITLE
             else:
                 title = raw_title
 
@@ -888,12 +925,14 @@ def _build_playlist_info(flat_info: dict) -> PlaylistInfo:
             # Don't let a single malformed entry crash the whole playlist
             # analysis — log the raw data and add this video with a safe
             # fallback instead.
-            print(f"[downloader] Error processing playlist entry #{idx}: {exc}. Raw data: {entry!r}")
+            logger.error(
+                "Error processing playlist entry #%s: %s. Raw data: %.500r", idx, exc, entry, exc_info=True
+            )
             entries.append(
                 PlaylistEntryInfo(
                     index=idx,
                     video_id=entry.get("id") or "" if isinstance(entry, dict) else "",
-                    title=f"Bilinmeyen Başlık #{idx}",
+                    title=f"{UNKNOWN_TITLE} #{idx}",
                     duration=None,
                     url=_normalize_entry_url(entry, parent_extractor) if isinstance(entry, dict) else "",
                     thumbnail_url="",
@@ -936,12 +975,13 @@ def analyze(url: str, extra_ydl_opts: Optional[dict] = None):
     """
     url = url.strip()
     if not url:
-        raise InvalidURLError("Lütfen geçerli bir link girin.")
+        raise InvalidURLError("Please enter a valid link.", key="err_enter_valid_link")
 
     flat_opts = _merge_ydl_opts(
         {
             "quiet": True,
             "no_warnings": True,
+            "logger": _YDL_LOGGER,
             "skip_download": True,
             "extract_flat": True,
             "socket_timeout": 15,
@@ -953,7 +993,7 @@ def analyze(url: str, extra_ydl_opts: Optional[dict] = None):
         info = _run_with_cookie_fallback(flat_opts, lambda ydl: ydl.extract_info(url, download=False))
 
         if info is None:
-            raise InvalidURLError("Medya bilgileri alınamadı.")
+            raise InvalidURLError("Could not retrieve the media information.", key="err_no_media_info")
 
         if info.get("_type") == "playlist" or info.get("entries") is not None:
             return _build_playlist_info(info)
@@ -965,6 +1005,7 @@ def analyze(url: str, extra_ydl_opts: Optional[dict] = None):
     except DownloadError:
         raise
     except Exception as exc:
+        logger.error("Playlist/URL analysis failed (%s): %s", type(exc).__name__, _strip_ansi(str(exc)))
         raise _map_exception(exc, flat_opts) from exc
 
 
@@ -1024,12 +1065,12 @@ def _cleanup_partial_files(outtmpl: Optional[str]) -> None:
             for leftover in parent.glob(pattern):
                 try:
                     leftover.unlink()
-                    print(f"[downloader] Cleaned up leftover temp file: {leftover}")
+                    logger.info("Cleaned up leftover temp file: %s", leftover)
                 except OSError as unlink_err:
-                    print(f"[downloader] Could not delete temp file ({leftover}): {unlink_err}")
+                    logger.warning("Could not delete temp file (%s): %s", leftover, unlink_err)
     except Exception as exc:
         # Even if cleanup fails, it should never mask the real error — just log it.
-        print(f"[downloader] _cleanup_partial_files error: {exc!r}")
+        logger.error("_cleanup_partial_files error: %r", exc, exc_info=True)
 
 
 def download_media(
@@ -1066,12 +1107,12 @@ def download_media(
 
     url = url.strip()
     if not url:
-        raise InvalidURLError("Lütfen geçerli bir link girin.")
+        raise InvalidURLError("Please enter a valid link.", key="err_enter_valid_link")
 
     messages = status_messages or {
-        "downloading": "İndiriliyor...",
-        "converting": "Dönüştürülüyor...",
-        "completed": "Tamamlandı",
+        "downloading": "Downloading...",
+        "converting": "Converting...",
+        "completed": "Completed",
     }
 
     output_path = Path(output_dir).expanduser().resolve().absolute()
@@ -1110,11 +1151,11 @@ def download_media(
         # Checked on every tick regardless of status (downloading/finished/
         # error) so a cancel during any phase is caught promptly.
         if cancel_event is not None and cancel_event.is_set():
-            raise TaskCancelledError("İndirme kullanıcı tarafından iptal edildi.")
+            raise TaskCancelledError("The download was cancelled by the user.", key="err_cancelled")
         if pause_event is not None and not pause_event.is_set():
             pause_event.wait()
             if cancel_event is not None and cancel_event.is_set():
-                raise TaskCancelledError("İndirme kullanıcı tarafından iptal edildi.")
+                raise TaskCancelledError("The download was cancelled by the user.", key="err_cancelled")
 
         if not progress_callback:
             return
@@ -1145,14 +1186,14 @@ def download_media(
             )
 
     def postprocessor_hook(status_dict: dict) -> None:
-        # progress_hooks yalnızca İNDİRME aşamasını (downloading/finished)
-        # kapsıyor; ffmpeg dönüştürme/birleştirme/altyazı-gömme gibi asıl
-        # postprocessing işleri ayrı bir hook zinciriyle (bu fonksiyon)
-        # yürütülüyor. cancel_event kontrolünü buraya da koymazsak, kullanıcı
-        # indirme bitip dönüştürme başladıktan SONRA iptal ederse iptal hiç
-        # işlemez — dönüştürme tamamlanana kadar beklemek zorunda kalır.
+        # progress_hooks only cover the DOWNLOAD phase (downloading/finished);
+        # the actual postprocessing work such as ffmpeg conversion, merging
+        # and subtitle embedding runs through a separate hook chain (this
+        # function). If the cancel_event check is not placed here too, a user
+        # who cancels AFTER the download finished and conversion started
+        # would see no effect — they'd have to wait until conversion is done.
         if cancel_event is not None and cancel_event.is_set():
-            raise TaskCancelledError("İndirme kullanıcı tarafından iptal edildi.")
+            raise TaskCancelledError("The download was cancelled by the user.", key="err_cancelled")
         if progress_callback and status_dict.get("status") == "started":
             progress_callback(
                 ProgressInfo(percent=100.0, speed="—", eta="00:00", status=messages["converting"])
@@ -1174,7 +1215,7 @@ def download_media(
         precheck_opts = _merge_ydl_opts({"quiet": True, "noplaylist": True}, extra_ydl_opts)
         info = _run_with_cookie_fallback(precheck_opts, lambda ydl: ydl.extract_info(url, download=False))
         if info is None:
-            raise InvalidURLError("Medya bilgileri alınamadı.")
+            raise InvalidURLError("Could not retrieve the media information.", key="err_no_media_info")
 
         outtmpl = _build_unique_outtmpl(
             output_path, info, filename_template, media_format, quality_key, ext_map
@@ -1191,6 +1232,7 @@ def download_media(
                 "remux_video": ext_map[media_format] if media_format in VIDEO_FORMATS else None,
                 "quiet": True,
                 "no_warnings": True,
+                "logger": _YDL_LOGGER,
                 "socket_timeout": 30,
                 "noplaylist": True,
                 "concurrent_fragment_downloads": max(1, min(concurrent_fragments, 16)),
@@ -1264,7 +1306,9 @@ def download_media(
         filepath = _run_with_cookie_fallback(ydl_opts, _download_action)
 
         if not filepath.exists():
-            raise Exception("İndirme tamamlandı ancak dosya bulunamadı.")
+            raise DownloadError(
+                "The download finished but the file could not be found.", key="err_file_not_found"
+            )
 
         if progress_callback:
             progress_callback(

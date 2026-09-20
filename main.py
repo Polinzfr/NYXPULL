@@ -1,71 +1,143 @@
-"""Medya İndirme ve Dönüştürme uygulamasının giriş noktası."""
+"""Entry point of the Media Downloader application."""
 
-import datetime
+import logging
+import platform
 import sys
-from pathlib import Path
+import threading
+from logging.handlers import TimedRotatingFileHandler
 
-from ui import run_app
+from config import LOG_DIR
 
-LOG_DIR = Path.home() / ".medya_indirici" / "logs"
+logger = logging.getLogger(__name__)
+
+# Format of every log line: time [LEVEL] module: message
+LOG_FORMAT = "%(asctime)s [%(levelname)s] %(name)s: %(message)s"
+# Log files rotate at midnight; this many daily files are kept, older ones are deleted.
+LOG_BACKUP_DAYS = 14
 
 
-class _TeeStream:
-    """Bir stream'e (stdout/stderr) yazılan her şeyi AYNI ZAMANDA bir log
-    dosyasına da yazar. Uygulama genelinde print() ile atılan hata/teşhis
-    mesajları (bkz. task_queue.py/downloader.py/sound_notifier.py vb.)
-    normalde sadece konsola gider — --noconsole ile paketlenmiş (konsolsuz)
-    bir .exe'de bu mesajlar hiçbir yere gitmez, tamamen kaybolur. Bu sınıf
-    print()'lerin tek satırını bile değiştirmeden, tüm çıktıyı dosyaya da
-    kopyalayarak bu sorunu çözer.
+class _StreamToLogger:
+    """Redirects everything written to stdout/stderr into logging, line by line.
 
-    original_stream None olabilir: --noconsole ile paketlenmiş bir .exe'de
-    sys.stdout/stderr zaten None'dır (konsol hiç yok) — bu durumda sadece
-    log dosyasına yazılır, orijinal stream'e yazma denenmez.
+    This way the print() calls that still exist in other modules (ui.py,
+    sound_notifier.py, etc.) and Tkinter callback errors (which print a
+    traceback to stderr) also end up in the log files. Once all print() calls
+    have been converted to a logger, this class can be removed.
+
+    print() may send the text and the line ending in separate write() calls,
+    so text is buffered until a complete line is available. Several threads
+    can write at the same time, so access is guarded by a lock (RLock).
     """
 
-    def __init__(self, original_stream, log_file) -> None:
-        self._original = original_stream
-        self._log_file = log_file
+    def __init__(self, target_logger: logging.Logger, level: int) -> None:
+        self._logger = target_logger
+        self._level = level
+        self._buffer = ""
+        self._lock = threading.RLock()
 
-    def write(self, data: str) -> None:
-        if self._original is not None:
-            self._original.write(data)
-        try:
-            self._log_file.write(data)
-            self._log_file.flush()
-        except Exception:
-            pass  # log dosyasına yazılamaması uygulamayı ASLA durdurmamalı
+    def write(self, data: str) -> int:
+        if not data:
+            return 0
+        with self._lock:
+            self._buffer += data
+            while "\n" in self._buffer:
+                line, self._buffer = self._buffer.split("\n", 1)
+                line = line.rstrip("\r")
+                if line.strip():
+                    self._logger.log(self._level, line)
+        return len(data)
 
     def flush(self) -> None:
-        if self._original is not None:
-            self._original.flush()
-        try:
-            self._log_file.flush()
-        except Exception:
-            pass
+        pass  # Some libraries call flush(); there is nothing to do.
+
+    def isatty(self) -> bool:
+        return False
 
 
-def _setup_file_logging() -> None:
-    """Günlük bazlı bir log dosyası açar ve stdout/stderr'i oraya da
-    yönlendirir. Log dosyası açılamazsa (izin sorunu vb.) sessizce normal
-    konsol davranışına düşülür — loglama asla uygulamanın açılışını
-    engellememeli."""
+def _log_uncaught(exc_type, exc_value, exc_tb) -> None:
+    """Logs uncaught exceptions of the main thread as CRITICAL."""
+    if issubclass(exc_type, KeyboardInterrupt):
+        sys.__excepthook__(exc_type, exc_value, exc_tb)
+        return
+    logger.critical("Uncaught exception", exc_info=(exc_type, exc_value, exc_tb))
+
+
+def _log_uncaught_in_thread(args: threading.ExceptHookArgs) -> None:
+    """Logs uncaught exceptions in background threads (download workers, etc.)."""
+    if args.exc_type is SystemExit:
+        return
+    thread_name = args.thread.name if args.thread else "?"
+    logger.critical(
+        "Uncaught exception in thread (%s)",
+        thread_name,
+        exc_info=(args.exc_type, args.exc_value, args.exc_traceback),
+    )
+
+
+def _setup_logging() -> None:
+    """Sets up logging.
+
+    logs/app.log   -> INFO and above: startup, download events, warnings, errors
+    logs/error.log -> ERROR and above only (including tracebacks)
+
+    If the log files can't be opened (permission problem, etc.), output goes
+    to the console only; logging must never prevent the app from starting.
+    """
+    # If logging itself fails (e.g. disk full), Python tries to report it on
+    # stderr. Since stderr is redirected into the logger below, this is turned
+    # off to avoid an infinite loop.
+    logging.raiseExceptions = False
+
+    root = logging.getLogger()
+    root.setLevel(logging.INFO)
+    formatter = logging.Formatter(LOG_FORMAT)
+
+    # Console output (to watch the log in a terminal during development). In a
+    # windowless (--noconsole) .exe, sys.__stdout__ is None, so it is skipped.
+    # Note: sys.__stdout__ is used, NOT sys.stdout; sys.stdout is redirected
+    # to the logger below, and using it here would cause an infinite loop.
+    if sys.__stdout__ is not None:
+        console_handler = logging.StreamHandler(sys.__stdout__)
+        console_handler.setFormatter(formatter)
+        root.addHandler(console_handler)
+
     try:
         LOG_DIR.mkdir(parents=True, exist_ok=True)
-        log_path = LOG_DIR / f"{datetime.date.today().isoformat()}.log"
-        log_file = open(log_path, "a", encoding="utf-8")
-        log_file.write(f"\n--- Uygulama başlatıldı: {datetime.datetime.now().isoformat()} ---\n")
-        sys.stdout = _TeeStream(sys.stdout, log_file)
-        sys.stderr = _TeeStream(sys.stderr, log_file)
+
+        app_handler = TimedRotatingFileHandler(
+            LOG_DIR / "app.log", when="midnight", backupCount=LOG_BACKUP_DAYS, encoding="utf-8"
+        )
+        app_handler.setFormatter(formatter)
+        root.addHandler(app_handler)
+
+        error_handler = TimedRotatingFileHandler(
+            LOG_DIR / "error.log", when="midnight", backupCount=LOG_BACKUP_DAYS, encoding="utf-8"
+        )
+        error_handler.setLevel(logging.ERROR)
+        error_handler.setFormatter(formatter)
+        root.addHandler(error_handler)
     except OSError as exc:
-        if sys.stdout is not None:
-            print(f"[main] Log dosyası oluşturulamadı (önemsiz, sadece konsola yazılacak): {exc!r}")
+        logger.warning("Could not create log files (harmless, logging to console only): %r", exc)
+
+    # Also log print() and stderr output (see _StreamToLogger).
+    sys.stdout = _StreamToLogger(logging.getLogger("stdout"), logging.INFO)
+    sys.stderr = _StreamToLogger(logging.getLogger("stderr"), logging.ERROR)
+
+    # Log uncaught exceptions (main thread and background threads).
+    sys.excepthook = _log_uncaught
+    threading.excepthook = _log_uncaught_in_thread
 
 
 def main() -> None:
-    """Uygulamayı başlatır."""
-    _setup_file_logging()
+    """Starts the application."""
+    _setup_logging()
+    logger.info("Application started (Python %s, %s)", platform.python_version(), platform.platform())
+    # Imported only now, after logging is set up, so messages logged while the
+    # UI modules are being imported (e.g. "tkinterdnd2 not installed") aren't lost.
+    from ui import run_app
+
     run_app()
+    logger.info("Application closed")
 
 
 if __name__ == "__main__":

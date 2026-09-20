@@ -1,8 +1,11 @@
-"""Uygulama ayarlarını yöneten yapılandırma modülü."""
+"""Configuration module that manages the application settings."""
 
 from __future__ import annotations
 
 import json
+import locale
+import os
+import sys
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
@@ -11,12 +14,67 @@ CONFIG_DIR = Path.home() / ".medya_indirici"
 CONFIG_FILE = CONFIG_DIR / "settings.json"
 
 
+def _app_base_dir() -> Path:
+    """Returns the base folder the application is running from.
+
+    When running from source, this is the project folder that contains
+    config.py. If the app is packaged as an .exe with PyInstaller, __file__
+    points to a temporary folder, so the folder next to the .exe is used
+    instead (sys.frozen).
+    """
+    if getattr(sys, "frozen", False):
+        return Path(sys.executable).resolve().parent
+    return Path(__file__).resolve().parent
+
+
+# Log files are written to the "logs/" folder inside the project (see
+# main.py). The folder is not tracked by git (.gitignore) and is created
+# when the application starts.
+LOG_DIR = _app_base_dir() / "logs"
+
+
+# Languages that have translations in i18n.py.
+_SUPPORTED_LANGUAGES = ("tr", "en", "de", "es")
+# Windows reports locale names such as "Turkish_Türkiye" instead of "tr_TR".
+_LANGUAGE_NAMES = {"turkish": "tr", "english": "en", "german": "de", "spanish": "es"}
+
+
+def _detect_system_language() -> str:
+    """Picks the UI language for a first run from the operating system's language.
+
+    Falls back to English when the system language isn't supported. Only used
+    when there is no saved settings.json yet; after that the saved choice wins.
+    """
+    candidates: list[str] = []
+    if sys.platform == "win32":
+        try:
+            import ctypes
+
+            buffer = ctypes.create_unicode_buffer(85)
+            if ctypes.windll.kernel32.GetUserDefaultLocaleName(buffer, 85):  # e.g. "tr-TR"
+                candidates.append(buffer.value)
+        except Exception:
+            pass
+    try:
+        candidates.append(locale.getlocale()[0] or "")
+    except Exception:
+        pass
+    candidates.extend(os.environ.get(name, "") for name in ("LC_ALL", "LC_MESSAGES", "LANG"))
+
+    for candidate in candidates:
+        code = candidate.replace("-", "_").split("_")[0].split(".")[0].lower()
+        code = _LANGUAGE_NAMES.get(code, code)
+        if code in _SUPPORTED_LANGUAGES:
+            return code
+    return "en"
+
+
 @dataclass
 class AppSettings:
-    """Kalıcı uygulama ayarları."""
+    """Persistent application settings."""
 
     theme: str = "system"
-    language: str = "tr"
+    language: str = field(default_factory=_detect_system_language)
     output_dir: str = ""
     default_format: str = "MP4"
     default_quality_key: str = "quality_best"
@@ -26,51 +84,55 @@ class AppSettings:
     filename_template: str = "%(title)s"
     concurrent_fragments: int = 4
 
-    # Aynı anda kaç videonun paralel indirileceği (TaskQueueManager worker sayısı).
-    # concurrent_fragments'tan farklı: o tek bir videonun parça paralelliği.
+    # How many videos are downloaded in parallel (number of TaskQueueManager
+    # workers). Different from concurrent_fragments, which is the fragment
+    # parallelism of a single video.
     concurrent_downloads: int = 2
 
-    # 'auto' (Firefox->Brave->Chrome->Edge sırayla), 'disabled',
-    # 'firefox'/'brave'/'chrome'/'edge', veya 'file' (cookie_file_path kullanılır).
+    # 'auto' (Firefox -> Brave -> Chrome -> Edge, in that order), 'disabled',
+    # 'firefox'/'brave'/'chrome'/'edge', or 'file' (uses cookie_file_path).
     cookie_source: str = "auto"
     cookie_file_path: str = ""
 
-    # CustomTkinter renk teması. Sadece uygulama başlarken okunur; çalışırken
-    # değiştirmek mevcut widget'ları güncellemez, bu yüzden ayar değişince
-    # settings_dialog.py "yeniden başlat" uyarısı gösterir.
+    # CustomTkinter color theme. Only read at startup; changing it while the
+    # app is running does not update existing widgets, so settings_dialog.py
+    # shows a "restart required" notice when it changes.
     color_theme: str = "blue"
 
-    # Ana pencere arka planında gösterilecek özel resmin yolu.
+    # Path of a custom image shown as the main window background.
     background_image_path: str = ""
 
-    # İndirme tamamlanınca uygulama içi popup gösterilsin mi.
+    # Whether to show an in-app popup when a download completes.
     notify_on_complete: bool = True
 
-    # Panoya kopyalanan bilinen platform linklerinin otomatik algılanması.
+    # Automatically detect links to known platforms copied to the clipboard.
     clipboard_autodetect: bool = False
 
-    # İndirme COMPLETED/FAILED olduğunda ses çalınsın mı (notify_on_complete'ten bağımsız).
+    # Whether to play a sound when a download becomes COMPLETED/FAILED
+    # (independent of notify_on_complete).
     sound_notifications: bool = True
 
     success_sound_path: str = ""
     error_sound_path: str = ""
 
-    # 0.0-1.0 arası ses seviyesi çarpanı. Sadece özel ses dosyası seçiliyken geçerli.
+    # Volume multiplier between 0.0 and 1.0. Only applies when a custom sound
+    # file is selected.
     success_sound_volume: float = 1.0
     error_sound_volume: float = 1.0
 
-    # Varsayılan olarak altyazı indirilsin mi (bkz. task_queue.py DownloadTask
-    # / downloader.py download_media). Kapalıyken subtitle_langs kullanılmaz.
+    # Whether subtitles are downloaded by default (see task_queue.py
+    # DownloadTask / downloader.py download_media). When disabled,
+    # subtitle_langs is not used.
     download_subtitles: bool = False
-    # Boşsa downloader.py kendi varsayılanına (["en"]) düşer.
+    # If empty, downloader.py falls back to its own default (["en"]).
     subtitle_langs: list[str] = field(default_factory=list)
 
-    # 0 = sınırsız. Aksi halde yt-dlp'ye KB/s cinsinden 'ratelimit' olarak geçer.
+    # 0 = unlimited. Otherwise passed to yt-dlp as 'ratelimit' in KB/s.
     speed_limit_kbps: int = 0
 
-    # Pencere kapatma (X) butonuna basınca uygulamadan tamamen çıkmak yerine
-    # sistem tepsisine küçültülsün mü (bkz. ui.py _on_close). pystray kurulu
-    # değilse bu ayarın hiçbir etkisi olmaz, normal kapatma davranışına düşülür.
+    # When the window close (X) button is pressed, minimize to the system
+    # tray instead of exiting completely (see ui.py _on_close). If pystray is
+    # not installed this setting has no effect and normal close behavior is used.
     minimize_to_tray: bool = True
 
     def __post_init__(self) -> None:
@@ -79,7 +141,7 @@ class AppSettings:
 
 
 def load_settings() -> AppSettings:
-    """Diskten ayarları yükler; dosya yoksa varsayılanları döndürür."""
+    """Loads settings from disk; returns the defaults if the file doesn't exist."""
     if not CONFIG_FILE.exists():
         return AppSettings()
 
@@ -93,7 +155,7 @@ def load_settings() -> AppSettings:
 
 
 def save_settings(settings: AppSettings) -> None:
-    """Ayarları diske kaydeder."""
+    """Saves the settings to disk."""
     CONFIG_DIR.mkdir(parents=True, exist_ok=True)
     CONFIG_FILE.write_text(
         json.dumps(asdict(settings), indent=2, ensure_ascii=False),

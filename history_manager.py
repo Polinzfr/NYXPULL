@@ -1,12 +1,12 @@
-"""İndirme geçmişini yöneten veri katmanı modülü.
+"""Data layer module that manages the download history.
 
-config.py'deki load_settings()/save_settings() ile aynı kalıp: aynı
-CONFIG_DIR altında ayrı bir history.json dosyası kullanılıyor. Bu modül
-UI'a hiç bağımlı değil — ui.py bir HistoryManager örneği oluşturup
-add_entry()/remove_entry()/list_entries() çağırarak kullanıyor.
+Same pattern as load_settings()/save_settings() in config.py: a separate
+history.json file under the same CONFIG_DIR is used. This module doesn't
+depend on the UI at all - ui.py creates a HistoryManager instance and uses it
+by calling add_entry()/remove_entry()/list_entries().
 
-NOT: Kapak görselleri yerel diske indirilip cache'lenmiyor, sadece
-thumbnail_url (uzak URL) saklanıyor. Bilinçli bir MVP kararı.
+NOTE: Cover images aren't downloaded and cached on the local disk; only the
+thumbnail_url (a remote URL) is stored. This is a deliberate MVP decision.
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ HISTORY_FILE = CONFIG_DIR / "history.json"
 
 @dataclass
 class HistoryEntry:
-    """Tamamlanmış tek bir indirmeyi temsil eden geçmiş kaydı."""
+    """A history record that represents a single completed download."""
 
     title: str
     platform: str
@@ -36,18 +36,18 @@ class HistoryEntry:
 
 
 class HistoryManager:
-    """history.json dosyasını okuyan/yazan basit CRUD yöneticisi.
+    """A simple CRUD manager that reads/writes the history.json file.
 
-    Her çağrı diskten okuyup diske yazıyor, in-memory cache tutmuyor —
-    birden fazla HistoryManager örneği (ana pencere + geçmiş penceresi)
-    her zaman güncel veriyi görür.
+    Every call reads from disk and writes to disk, no in-memory cache is kept -
+    so several HistoryManager instances (main window + history window)
+    always see up-to-date data.
     """
 
     def __init__(self, history_file: Path = HISTORY_FILE) -> None:
         self._history_file = history_file
 
     def list_entries(self) -> list[HistoryEntry]:
-        """Tüm geçmiş kayıtlarını, en yeniden en eskiye sıralı döner."""
+        """Returns all history records, sorted from newest to oldest."""
         if not self._history_file.exists():
             return []
 
@@ -71,13 +71,13 @@ class HistoryManager:
         return entries
 
     def add_entry(self, entry: HistoryEntry) -> None:
-        """Yeni bir geçmiş kaydı ekler ve dosyayı yeniden yazar."""
+        """Adds a new history record and rewrites the file."""
         entries = self.list_entries()
         entries.insert(0, entry)
         self._save(entries)
 
     def remove_entry(self, entry_id: str) -> None:
-        """Belirtilen entry_id'ye sahip kaydı geçmişten siler (dosyayı silmez)."""
+        """Removes the record with the given entry_id from the history (doesn't delete the file)."""
         entries = [e for e in self.list_entries() if e.entry_id != entry_id]
         self._save(entries)
 

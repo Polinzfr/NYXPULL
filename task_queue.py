@@ -1,21 +1,22 @@
-"""İndirme işlerini bir Producer-Consumer kuyruğu üzerinden yöneten modül.
+"""Module that manages download jobs through a Producer-Consumer queue.
 
-Producer: ui.py, enqueue() ile bir DownloadTask ekler.
+Producer: ui.py adds a DownloadTask with enqueue().
 Queue: stdlib queue.Queue (thread-safe, FIFO).
-Consumer: worker thread havuzu, kuyruktan task çekip uygun Provider'ı
-(bkz. providers.py) çözer ve provider.download()'ı çağırır.
-Her durum değişikliğinde on_task_update callback'i dispatch_to_main_thread
-üzerinden UI thread'inde çalıştırılır.
+Consumer: a pool of worker threads that take tasks from the queue, resolve the
+matching Provider (see providers.py) and call provider.download().
+On every status change, the on_task_update callback is run on the UI thread
+via dispatch_to_main_thread.
 
-İptal / Duraklatma: her DownloadTask kendi cancel_event ve pause_event'ini
-taşır. Bu event'ler provider.download()'a geçilir; asıl bekleme/kesme
-mantığı downloader.py'deki progress hook içinde uygulanır (bkz.
-downloader.py). task_queue burada sadece event'leri set/clear eder ve
-sonucu duruma yansıtır.
+Cancel / Pause: every DownloadTask carries its own cancel_event and
+pause_event. These events are passed to provider.download(); the actual
+waiting/aborting logic is implemented inside the progress hook in
+downloader.py. task_queue only sets/clears the events here and reflects the
+result in the task status.
 """
 
 from __future__ import annotations
 
+import logging
 import queue
 import threading
 import uuid
@@ -26,6 +27,8 @@ from typing import Callable, Optional
 
 from downloader import DownloadError, ProgressInfo
 from providers import ProviderRegistry
+
+logger = logging.getLogger(__name__)
 
 
 class TaskStatus(Enum):
@@ -38,7 +41,7 @@ class TaskStatus(Enum):
 
 
 def _new_resume_event() -> threading.Event:
-    """pause_event varsayılanı: 'set' = duraklatılmamış (çalışıyor)."""
+    """Default for pause_event: 'set' = not paused (running)."""
     event = threading.Event()
     event.set()
     return event
@@ -46,7 +49,7 @@ def _new_resume_event() -> threading.Event:
 
 @dataclass
 class DownloadTask:
-    """Kuyruğa eklenen tek bir indirme işi."""
+    """A single download job added to the queue."""
 
     url: str
     media_format: str
@@ -69,7 +72,7 @@ class DownloadTask:
     download_subtitles: bool = False
     subtitle_langs: Optional[list[str]] = None
 
-    speed_limit_kbps: int = 0  # 0 = sınırsız
+    speed_limit_kbps: int = 0  # 0 = unlimited
 
     # --- Runtime state ---
     task_id: str = field(default_factory=lambda: uuid.uuid4().hex)
@@ -77,11 +80,16 @@ class DownloadTask:
     progress: Optional[ProgressInfo] = None
     result_path: Optional[Path] = None
     error: Optional[str] = None
+    # i18n key + format params of the error (see downloader.DownloadError.key);
+    # the UI translates them with I18n.error_message(). `error` stays the
+    # English fallback text.
+    error_key: Optional[str] = None
+    error_params: dict = field(default_factory=dict)
 
-    # set() = iptal edildi. worker, task'ı kuyruktan çekince ve indirme
-    # sırasında periyodik olarak bunu kontrol eder.
+    # set() = cancelled. The worker checks this when it takes the task from
+    # the queue and periodically during the download.
     cancel_event: threading.Event = field(default_factory=threading.Event)
-    # clear() = duraklatıldı (wait() bloklar); set() = çalışıyor/devam ediyor.
+    # clear() = paused (wait() blocks); set() = running/resumed.
     pause_event: threading.Event = field(default_factory=_new_resume_event)
 
 
@@ -90,7 +98,7 @@ DispatchFn = Callable[[Callable[[], None]], None]
 
 
 class TaskQueueManager:
-    """queue.Queue tabanlı Producer-Consumer indirme kuyruğu yöneticisi."""
+    """Producer-Consumer download queue manager based on queue.Queue."""
 
     def __init__(
         self,
@@ -115,6 +123,10 @@ class TaskQueueManager:
         with self._lock:
             self._tasks[task.task_id] = task
         self._queue.put(task)
+        logger.info(
+            "Download queued: task=%s platform=%s format=%s quality=%s",
+            task.task_id, task.platform or "?", task.media_format, task.quality_key,
+        )
         self._notify(task)
         return task.task_id
 
@@ -126,12 +138,12 @@ class TaskQueueManager:
         return self._queue.qsize()
 
     # ------------------------------------------------------------------
-    # İptal / Duraklatma — UI'dan çağrılır
+    # Cancel / Pause — called from the UI
     # ------------------------------------------------------------------
     def cancel(self, task_id: str) -> None:
-        """Bir task'ı iptal eder. PENDING (henüz işlenmemiş) veya RUNNING/
-        PAUSED durumundaki bir task için çalışır. COMPLETED/FAILED/
-        CANCELLED durumundaki bir task için no-op'tur.
+        """Cancels a task. Works for a PENDING (not yet processed) or
+        RUNNING/PAUSED task. It is a no-op for a COMPLETED/FAILED/CANCELLED
+        task.
         """
         task = self.get_task(task_id)
         if task is None or task.status in (
@@ -141,11 +153,11 @@ class TaskQueueManager:
         ):
             return
         task.cancel_event.set()
-        # Duraklatılmışsa uyandır ki cancel_event kontrolüne düşüp çıkabilsin.
+        # If paused, wake it up so it can reach the cancel_event check and exit.
         task.pause_event.set()
 
     def pause(self, task_id: str) -> None:
-        """Sadece RUNNING durumundaki bir task'ı duraklatır."""
+        """Pauses a task, only if it is RUNNING."""
         task = self.get_task(task_id)
         if task is None or task.status != TaskStatus.RUNNING:
             return
@@ -154,7 +166,7 @@ class TaskQueueManager:
         self._notify(task)
 
     def resume(self, task_id: str) -> None:
-        """Sadece PAUSED durumundaki bir task'ı devam ettirir."""
+        """Resumes a task, only if it is PAUSED."""
         task = self.get_task(task_id)
         if task is None or task.status != TaskStatus.PAUSED:
             return
@@ -163,7 +175,7 @@ class TaskQueueManager:
         self._notify(task)
 
     # ------------------------------------------------------------------
-    # Worker havuzu
+    # Worker pool
     # ------------------------------------------------------------------
     def start(self, num_workers: Optional[int] = None) -> None:
         if self._started:
@@ -202,13 +214,15 @@ class TaskQueueManager:
                 if task is None:
                     return
                 if self._shutdown_event.is_set():
+                    logger.info("Download cancelled on shutdown: task=%s", task.task_id)
                     task.status = TaskStatus.CANCELLED
                     self._notify(task)
                     continue
 
-                # PENDING durumdayken iptal edilmiş olabilir — kuyruktan
-                # çekilir çekilmez kontrol edilir, hiç indirme başlatılmaz.
+                # The task may have been cancelled while PENDING — checked as
+                # soon as it is taken from the queue, so no download is started.
                 if task.cancel_event.is_set():
+                    logger.info("Download cancelled before start: task=%s", task.task_id)
                     task.status = TaskStatus.CANCELLED
                     self._notify(task)
                     continue
@@ -219,6 +233,7 @@ class TaskQueueManager:
 
     def _process_task(self, task: DownloadTask) -> None:
         task.status = TaskStatus.RUNNING
+        logger.info("Download started: task=%s", task.task_id)
         self._notify(task)
 
         def progress_callback(p: ProgressInfo) -> None:
@@ -250,24 +265,41 @@ class TaskQueueManager:
             )
             task.result_path = result_path
             task.status = TaskStatus.COMPLETED
+            logger.info("Download completed: task=%s file=%s", task.task_id, result_path.name)
         except DownloadError as exc:
             if task.cancel_event.is_set():
                 task.status = TaskStatus.CANCELLED
+                logger.info("Download cancelled: task=%s", task.task_id)
             else:
                 task.error = str(exc)
+                task.error_key = getattr(exc, "key", None)
+                task.error_params = dict(getattr(exc, "params", {}) or {})
                 task.status = TaskStatus.FAILED
+                # exc_info=True also writes the traceback. Since downloader.py
+                # converts errors with "raise ... from exc", the traceback
+                # contains yt-dlp's ORIGINAL error too (in the exception chain).
+                logger.error(
+                    "Download failed: task=%s platform=%s error=%s",
+                    task.task_id, task.platform or "?", exc, exc_info=True,
+                )
         except Exception as exc:
             if task.cancel_event.is_set():
                 task.status = TaskStatus.CANCELLED
+                logger.info("Download cancelled: task=%s", task.task_id)
             else:
                 task.error = str(exc)
+                task.error_key = "err_unexpected"
+                task.error_params = {"message": str(exc)}
                 task.status = TaskStatus.FAILED
-                print(f"[task_queue] Beklenmeyen hata (task={task.task_id}, url={task.url!r}): {exc!r}")
+                logger.exception(
+                    "Unexpected error during download: task=%s platform=%s",
+                    task.task_id, task.platform or "?",
+                )
 
         self._notify(task)
 
     # ------------------------------------------------------------------
-    # UI bildirimi
+    # UI notification
     # ------------------------------------------------------------------
     def _notify(self, task: DownloadTask) -> None:
         self._dispatch(lambda: self._safe_dispatch(task))
@@ -275,5 +307,5 @@ class TaskQueueManager:
     def _safe_dispatch(self, task: DownloadTask) -> None:
         try:
             self._on_task_update(task)
-        except Exception as exc:
-            print(f"[task_queue] on_task_update callback hatası: {exc!r}")
+        except Exception:
+            logger.exception("on_task_update callback error: task=%s", task.task_id)

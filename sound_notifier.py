@@ -1,58 +1,74 @@
-"""Yapılandırılabilir ses bildirimi modülü.
+"""Configurable sound notification module.
 
-Tkinter'a bağımlı değildir (downloader.py/history_manager.py ile aynı prensip).
+Does not depend on Tkinter (same principle as downloader.py/history_manager.py).
 
-Çalma önceliği:
-1) pygame.mixer — kuruluysa.
-2) Windows'ta PowerShell + WPF MediaPlayer — sıfır pip kurulumu gerektiren
-   modern bir Windows ses API'si (.wav ve .mp3 destekler).
-3) winsound / MCI — son çare native fallback.
-4) Sistem varsayılanı (MessageBeep vb.) — sound_path boşsa.
+Playback priority:
+1) pygame.mixer - if installed.
+2) On Windows, PowerShell + WPF MediaPlayer - a modern Windows audio API that
+   needs no pip install (supports .wav and .mp3).
+3) winsound / MCI - last-resort native fallback.
+4) System default (MessageBeep etc.) - when sound_path is empty.
 
-Ses çalma hiçbir zaman indirme akışını kesmemeli/çökertmemeli — tüm
-fonksiyonlar sessizce başarısız olur (try/except), asla exception fırlatmaz.
+Playing a sound must never interrupt or crash the download flow - all
+functions fail silently (try/except) and never raise.
 """
 
 from __future__ import annotations
 
+import logging
 import sys
 from pathlib import Path
 from typing import Optional
 
+logger = logging.getLogger(__name__)
+
 WINDOWS_MEDIA_DIR = Path("C:/Windows/Media")
 
-_pygame_mixer = None  # ilk kullanımda _get_mixer() tarafından lazy-init edilir
+_pygame_mixer = None  # lazily initialized by _get_mixer() on first use
 _pygame_import_failed = False
 _pygame_init_failed = False
 
-_current_process = None  # şu an çalmakta olan PowerShell/MediaPlayer süreci
-_current_pygame_sound = None  # şu an çalmakta olan pygame.mixer.Sound nesnesi
+_current_process = None  # the PowerShell/MediaPlayer process that is currently playing
+_current_pygame_sound = None  # the pygame.mixer.Sound object that is currently playing
+
+
+def _terminal_bell() -> None:
+    """Writes the terminal bell character to the REAL stdout (if there is one).
+
+    sys.__stdout__ is used because sys.stdout is redirected into the log files.
+    """
+    if sys.__stdout__ is not None:
+        try:
+            sys.__stdout__.write("\a")
+            sys.__stdout__.flush()
+        except Exception:
+            pass
 
 
 def stop() -> None:
-    """Şu an çalmakta olan (varsa) bildirim sesini durdurur."""
+    """Stops the notification sound that is currently playing (if any)."""
     global _current_process, _current_pygame_sound
 
     if _current_process is not None and _current_process.poll() is None:
         try:
             _current_process.terminate()
         except Exception as exc:
-            print(f"[sound_notifier] Çalan süreç durdurulamadı (önemsiz): {exc!r}")
+            logger.warning("Could not stop the playing process (harmless): %r", exc)
     _current_process = None
 
     if _current_pygame_sound is not None:
         try:
             _current_pygame_sound.stop()
         except Exception as exc:
-            print(f"[sound_notifier] pygame sesi durdurulamadı (önemsiz): {exc!r}")
+            logger.warning("Could not stop the pygame sound (harmless): %r", exc)
     _current_pygame_sound = None
 
 
 def _get_mixer():
-    """pygame.mixer'ı tembel (lazy) olarak import edip başlatır.
+    """Lazily imports and initializes pygame.mixer.
 
-    Başarısızsa None döner ve bir daha denemez; çağıran taraf None görünce
-    native fallback'e düşer.
+    Returns None on failure and doesn't try again; when the caller sees None
+    it falls back to the native methods.
     """
     global _pygame_mixer, _pygame_import_failed, _pygame_init_failed
 
@@ -71,7 +87,7 @@ def _get_mixer():
         mixer.init()
     except Exception as exc:
         _pygame_init_failed = True
-        print(f"[sound_notifier] pygame.mixer başlatılamadı (önemsiz, native yönteme düşülüyor): {exc!r}")
+        logger.warning("pygame.mixer could not be initialized (harmless, falling back to native methods): %r", exc)
         return None
 
     _pygame_mixer = mixer
@@ -79,10 +95,10 @@ def _get_mixer():
 
 
 def list_windows_system_sounds() -> list[tuple[str, str]]:
-    """C:\\Windows\\Media\\ altındaki Windows .wav seslerini listeler.
+    """Lists the Windows .wav sounds under C:\\Windows\\Media\\.
 
-    Döner: [(gösterim_adı, tam_yol), ...] — sadece Windows'ta ve klasör
-    gerçekten mevcutsa dolu bir liste döner; aksi halde boş liste.
+    Returns: [(display_name, full_path), ...] - the list is only non-empty on
+    Windows when the folder actually exists; otherwise it is empty.
     """
     if sys.platform != "win32" or not WINDOWS_MEDIA_DIR.exists():
         return []
@@ -93,21 +109,21 @@ def list_windows_system_sounds() -> list[tuple[str, str]]:
             display_name = wav_path.stem.replace("Windows ", "").replace("-", " ")
             sounds.append((display_name, str(wav_path)))
     except OSError as exc:
-        print(f"[sound_notifier] Windows ses klasörü okunamadı: {exc!r}")
+        logger.warning("Could not read the Windows sound folder: %r", exc)
     return sounds
 
 
 def play_success(sound_path: Optional[str] = None, volume: float = 1.0) -> None:
-    """İndirme başarıyla tamamlandığında çalınacak ses.
+    """Sound played when a download completes successfully.
 
-    sound_path boş/None ise sistem varsayılanına düşer; o durumda volume
-    uygulanamaz.
+    If sound_path is empty/None it falls back to the system default; in that
+    case volume can't be applied.
     """
     _play(sound_path, success=True, volume=volume)
 
 
 def play_error(sound_path: Optional[str] = None, volume: float = 1.0) -> None:
-    """İndirme başarısız olduğunda çalınacak ses. bkz. play_success."""
+    """Sound played when a download fails. See play_success."""
     _play(sound_path, success=False, volume=volume)
 
 
@@ -119,16 +135,15 @@ def _play(sound_path: Optional[str], success: bool, volume: float = 1.0) -> None
         else:
             _play_system_default(success)
     except Exception as exc:
-        print(f"[sound_notifier] Ses çalınamadı (önemsiz): {exc!r}")
+        logger.warning("Could not play the sound (harmless): %r", exc)
 
 
 def _play_file(path: str, volume: float = 1.0) -> None:
-    """Belirli bir ses dosyasını (.wav veya .mp3), verilen ses seviyesiyle çalar.
+    """Plays a specific sound file (.wav or .mp3) at the given volume.
 
-    Not: winsound.PlaySound'un ses seviyesi parametresi yok — sadece diğer
-    tüm yöntemler başarısız olup bu son çare .wav dalına düşüldüğünde
-    volume uygulanamaz. pygame, PowerShell/MediaPlayer ve MCI yollarının
-    hepsinde volume destekleniyor.
+    Note: winsound.PlaySound has no volume parameter - volume can't be applied
+    only when every other method fails and this last-resort .wav branch is
+    reached. The pygame, PowerShell/MediaPlayer and MCI paths all support volume.
     """
     global _current_pygame_sound
 
@@ -142,7 +157,7 @@ def _play_file(path: str, volume: float = 1.0) -> None:
             _current_pygame_sound = sound
             return
         except Exception as exc:
-            print(f"[sound_notifier] pygame ile çalınamadı ({exc!r}), diğer yöntemlere düşülüyor: {path!r}")
+            logger.warning("Could not play with pygame (%r), falling back to other methods: %r", exc, path)
 
     if sys.platform == "win32" and _play_via_powershell_mediaplayer(path, volume):
         return
@@ -151,14 +166,13 @@ def _play_file(path: str, volume: float = 1.0) -> None:
 
 
 def _play_via_powershell_mediaplayer(path: str, volume: float = 1.0) -> bool:
-    """WPF'nin System.Windows.Media.MediaPlayer sınıfını, arka planda ayrık
-    çalışan bir PowerShell süreci üzerinden kullanır — hem .wav hem .mp3
-    çalabiliyor, MediaPlayer.Volume (0.0-1.0) ile ses seviyesi destekleniyor.
+    """Uses WPF's System.Windows.Media.MediaPlayer class through a separate,
+    detached PowerShell process - it can play both .wav and .mp3, and volume
+    is supported through MediaPlayer.Volume (0.0-1.0).
 
-    subprocess.Popen (ateşle-ve-unut) kullanılıyor; süreç sadece
-    başlatılabildi mi diye doğrulanabiliyor, gerçekten ses çaldığı garanti
-    edilemiyor. Dosya süresi NaturalDuration'dan okunup en fazla 30 saniye
-    üst sınırla beklenir.
+    subprocess.Popen (fire-and-forget) is used; we can only verify that the
+    process could be started, not that sound is actually playing. The file
+    duration is read from NaturalDuration and waited for, capped at 30 seconds.
     """
     global _current_process
     try:
@@ -191,24 +205,24 @@ def _play_via_powershell_mediaplayer(path: str, volume: float = 1.0) -> bool:
         )
         return True
     except Exception as exc:
-        print(f"[sound_notifier] PowerShell MediaPlayer başlatılamadı: {exc!r}")
+        logger.warning("Could not start PowerShell MediaPlayer: %r", exc)
         return False
 
 
 def _play_file_native(path: str, volume: float = 1.0) -> None:
-    """PowerShell/MediaPlayer kullanılamadığında düşülen, en eski native
-    mekanizma (winsound/MCI) — gerçek anlamda son çare.
+    """The oldest native mechanism (winsound/MCI), used when PowerShell/
+    MediaPlayer isn't available - truly the last resort.
 
-    winsound.PlaySound'un ses seviyesi parametresi yok — .wav dalında
-    volume sessizce göz ardı edilir. MCI dalında (.mp3 ve winsound
-    başarısız olursa .wav fallback'i) volume destekleniyor.
+    winsound.PlaySound has no volume parameter - in the .wav branch volume is
+    silently ignored. In the MCI branch (.mp3, and the .wav fallback when
+    winsound fails) volume is supported.
     """
     if sys.platform == "win32":
         ext = Path(path).suffix.lower()
 
         if ext == ".mp3":
             if not _play_via_mci(path, volume):
-                print(f"[sound_notifier] MP3 çalınamadı (native MCI de başarısız): {path!r}")
+                logger.warning("Could not play the MP3 (native MCI failed too): %r", path)
             return
 
         try:
@@ -216,9 +230,9 @@ def _play_file_native(path: str, volume: float = 1.0) -> None:
 
             winsound.PlaySound(path, winsound.SND_FILENAME | winsound.SND_ASYNC)
         except Exception as exc:
-            print(f"[sound_notifier] winsound başarısız ({exc!r}), MCI deneniyor: {path!r}")
+            logger.warning("winsound failed (%r), trying MCI: %r", exc, path)
             if not _play_via_mci(path, volume):
-                print(f"[sound_notifier] Native MCI de başarısız oldu: {path!r}")
+                logger.warning("Native MCI failed as well: %r", path)
     elif sys.platform == "darwin":
         import subprocess
 
@@ -241,15 +255,15 @@ def _play_file_native(path: str, volume: float = 1.0) -> None:
             return
         except FileNotFoundError:
             pass
-        print("\a", end="", flush=True)
+        _terminal_bell()
 
 
 _MCI_ALIAS = "claude_video_downloader_notify"
 
 
 def _play_via_mci(path: str, volume: float = 1.0) -> bool:
-    """Windows Media Control Interface (winmm.dll) üzerinden ses çalar —
-    pygame ve PowerShell/MediaPlayer kullanılamadığında son çare.
+    """Plays sound through the Windows Media Control Interface (winmm.dll) -
+    the last resort when pygame and PowerShell/MediaPlayer are unavailable.
     """
     if sys.platform != "win32":
         return False
@@ -261,7 +275,7 @@ def _play_via_mci(path: str, volume: float = 1.0) -> bool:
         open_cmd = f'open "{path}" alias {_MCI_ALIAS}'
         result = winmm.mciSendStringW(open_cmd, None, 0, None)
         if result != 0:
-            print(f"[sound_notifier] MCI open başarısız (kod {result}): {path!r}")
+            logger.warning("MCI open failed (code %s): %r", result, path)
             return False
 
         volume_int = int(max(0.0, min(1.0, volume)) * 1000)
@@ -269,17 +283,17 @@ def _play_via_mci(path: str, volume: float = 1.0) -> bool:
 
         result = winmm.mciSendStringW(f"play {_MCI_ALIAS}", None, 0, None)
         if result != 0:
-            print(f"[sound_notifier] MCI play başarısız (kod {result}): {path!r}")
+            logger.warning("MCI play failed (code %s): %r", result, path)
             winmm.mciSendStringW(f"close {_MCI_ALIAS}", None, 0, None)
             return False
         return True
     except Exception as exc:
-        print(f"[sound_notifier] MCI ile çalma başarısız: {exc!r}")
+        logger.warning("Playback through MCI failed: %r", exc)
         return False
 
 
 def _play_system_default(success: bool) -> None:
-    """sound_path hiç seçilmemişse düşülen sıfır-yapılandırma fallback'i."""
+    """Zero-configuration fallback used when no sound_path was selected."""
     if sys.platform == "win32":
         import winsound
 
@@ -290,4 +304,4 @@ def _play_system_default(success: bool) -> None:
         sound_file = "Glass.aiff" if success else "Basso.aiff"
         subprocess.run(["afplay", f"/System/Library/Sounds/{sound_file}"], check=False)
     else:
-        print("\a", end="", flush=True)
+        _terminal_bell()

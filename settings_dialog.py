@@ -16,27 +16,30 @@ from config import AppSettings, save_settings
 from i18n import AUDIO_FORMATS, I18n, VIDEO_FORMATS
 import sound_notifier
 
-# Display <-> internal value mapping for the 'Cookie / Session Source'
-# dropdown. Internal values must match providers.py/config.py exactly.
-_COOKIE_SOURCE_LABELS = {
-    "auto": "Otomatik (Önerilen)",
-    "disabled": "Devre Dışı",
-    "firefox": "Firefox",
-    "brave": "Brave",
-    "chrome": "Chrome",
-    "edge": "Edge",
-    "file": "Manuel cookies.txt Dosyası",
-}
-_COOKIE_SOURCE_LABELS_REVERSE = {v: k for k, v in _COOKIE_SOURCE_LABELS.items()}
+def _cookie_source_labels(i18n: I18n) -> dict[str, str]:
+    """Internal value -> translated label for the 'Cookie / Session Source'
+    dropdown. Internal values must match providers.py/config.py exactly."""
+    t = i18n.t
+    return {
+        "auto": t("cookie_source_auto"),
+        "disabled": t("cookie_source_disabled"),
+        "firefox": "Firefox",
+        "brave": "Brave",
+        "chrome": "Chrome",
+        "edge": "Edge",
+        "file": t("cookie_source_file"),
+    }
 
-# Display <-> internal value mapping for the color theme dropdown. Internal
-# values must match CustomTkinter's own set_default_color_theme() values.
-_COLOR_THEME_LABELS = {
-    "blue": "Mavi",
-    "green": "Yeşil",
-    "dark-blue": "Koyu Mavi",
-}
-_COLOR_THEME_LABELS_REVERSE = {v: k for k, v in _COLOR_THEME_LABELS.items()}
+
+def _color_theme_labels(i18n: I18n) -> dict[str, str]:
+    """Internal value -> translated label for the color theme dropdown. Internal
+    values must match CustomTkinter's own set_default_color_theme() values."""
+    t = i18n.t
+    return {
+        "blue": t("color_theme_blue"),
+        "green": t("color_theme_green"),
+        "dark-blue": t("color_theme_dark_blue"),
+    }
 
 
 class CTkHoverTooltip:
@@ -102,6 +105,11 @@ class SettingsDialog(ctk.CTkToplevel):
         self._settings = settings
         self._i18n = i18n
         self._on_save = on_save
+        # Display <-> internal value mappings (translated, so built per instance).
+        self._cookie_source_labels = _cookie_source_labels(i18n)
+        self._cookie_source_labels_reverse = {v: k for k, v in self._cookie_source_labels.items()}
+        self._color_theme_labels = _color_theme_labels(i18n)
+        self._color_theme_labels_reverse = {v: k for k, v in self._color_theme_labels.items()}
         self._saved = False
         self._background_image_path = ""  # filled in by _load_values()
 
@@ -156,7 +164,7 @@ class SettingsDialog(ctk.CTkToplevel):
         self._label(scroll, row, t("color_theme"))
         self.color_theme_menu = ctk.CTkOptionMenu(
             scroll,
-            values=list(_COLOR_THEME_LABELS.values()),
+            values=list(self._color_theme_labels.values()),
         )
         self.color_theme_menu.grid(row=row, column=2, padx=(12, 0), pady=6, sticky="ew")
         row += 1
@@ -184,7 +192,7 @@ class SettingsDialog(ctk.CTkToplevel):
         self._label(scroll, row, t("default_audio_quality"))
         self.audio_quality_menu = ctk.CTkOptionMenu(
             scroll,
-            values=["En İyi Ses", "320 kbps", "256 kbps", "192 kbps", "128 kbps", "64 kbps", "32 kbps"],
+            values=self._i18n.audio_quality_options(),
         )
         self.audio_quality_menu.grid(row=row, column=2, padx=(12, 0), pady=6, sticky="ew")
         row += 1
@@ -355,7 +363,7 @@ class SettingsDialog(ctk.CTkToplevel):
         self._label(scroll, row, t("cookie_source"))
         self.cookie_source_menu = ctk.CTkOptionMenu(
             scroll,
-            values=list(_COOKIE_SOURCE_LABELS.values()),
+            values=list(self._cookie_source_labels.values()),
             command=self._on_cookie_source_change,
         )
         self.cookie_source_menu.grid(row=row, column=2, padx=(12, 0), pady=6, sticky="ew")
@@ -603,7 +611,7 @@ class SettingsDialog(ctk.CTkToplevel):
 
     def _on_cookie_source_change(self, choice: str) -> None:
         """Shows/hides the file picker row when the cookie source dropdown changes."""
-        if choice == _COOKIE_SOURCE_LABELS["file"]:
+        if choice == self._cookie_source_labels["file"]:
             self.cookie_file_frame.grid()
         else:
             self.cookie_file_frame.grid_remove()
@@ -699,15 +707,15 @@ class SettingsDialog(ctk.CTkToplevel):
         self.subtitle_langs_entry.insert(0, ",".join(subtitle_langs))
         self._on_download_subtitles_toggle()  # set correct initial enabled/disabled state
 
-        cookie_label = _COOKIE_SOURCE_LABELS.get(
-            self._settings.cookie_source, _COOKIE_SOURCE_LABELS["auto"]
+        cookie_label = self._cookie_source_labels.get(
+            self._settings.cookie_source, self._cookie_source_labels["auto"]
         )
         self.cookie_source_menu.set(cookie_label)
         self.cookie_file_entry.insert(0, self._settings.cookie_file_path)
         self._on_cookie_source_change(cookie_label)  # set correct initial visibility
 
         self.color_theme_menu.set(
-            _COLOR_THEME_LABELS.get(self._settings.color_theme, _COLOR_THEME_LABELS["blue"])
+            self._color_theme_labels.get(self._settings.color_theme, self._color_theme_labels["blue"])
         )
 
         self._background_image_path = self._settings.background_image_path
@@ -740,21 +748,7 @@ class SettingsDialog(ctk.CTkToplevel):
         }
         lang = lang_reverse.get(self.lang_menu.get(), "en")
 
-        audio_val = self.audio_quality_menu.get()
-        if "320" in audio_val:
-            audio_key = "audio_320"
-        elif "256" in audio_val:
-            audio_key = "audio_256"
-        elif "192" in audio_val:
-            audio_key = "audio_192"
-        elif "128" in audio_val:
-            audio_key = "audio_128"
-        elif "64" in audio_val:
-            audio_key = "audio_64"
-        elif "32" in audio_val:
-            audio_key = "audio_32"
-        else:
-            audio_key = "audio_320"  # "Best Audio" selected, or fallback
+        audio_key = self._i18n.audio_key_from_label(self.audio_quality_menu.get())
 
         try:
             speed_limit_kbps = int(self.speed_limit_entry.get().strip() or "0")
@@ -781,11 +775,11 @@ class SettingsDialog(ctk.CTkToplevel):
             speed_limit_kbps=speed_limit_kbps,
             download_subtitles=self.download_subtitles_var.get(),
             subtitle_langs=subtitle_langs,
-            cookie_source=_COOKIE_SOURCE_LABELS_REVERSE.get(
+            cookie_source=self._cookie_source_labels_reverse.get(
                 self.cookie_source_menu.get(), "auto"
             ),
             cookie_file_path=self.cookie_file_entry.get().strip(),
-            color_theme=_COLOR_THEME_LABELS_REVERSE.get(self.color_theme_menu.get(), "blue"),
+            color_theme=self._color_theme_labels_reverse.get(self.color_theme_menu.get(), "blue"),
             background_image_path=self._background_image_path,
             notify_on_complete=self.notify_var.get(),
             minimize_to_tray=self.minimize_to_tray_var.get(),

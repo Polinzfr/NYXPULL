@@ -26,6 +26,7 @@ task_queue.py are never touched.
 from __future__ import annotations
 
 import atexit
+import logging
 import os
 import platform
 import shutil
@@ -45,6 +46,8 @@ from downloader import (
     analyze,
     download_media,
 )
+
+logger = logging.getLogger(__name__)
 
 
 def _host(url: str) -> str:
@@ -316,8 +319,8 @@ class BaseProvider(ABC):
                 # to yt-dlp at once.
                 return {"cookiefile": path}
             reason = "file not found" if not (path and os.path.isfile(path)) else "file is empty (0 bytes)"
-            print(
-                f"[providers] Warning: 'Manual cookies.txt' selected but {reason} "
+            logger.warning(
+                f"Warning: 'Manual cookies.txt' selected but {reason} "
                 f"({path!r}) — continuing without cookies (not falling back to "
                 f"cookiesfrombrowser, since the user didn't choose automatic mode)."
             )
@@ -330,8 +333,8 @@ class BaseProvider(ABC):
             # choice should be respected as such.
             resolution = _resolve_single_browser(self._cookie_source)
             if resolution is None:
-                print(
-                    f"[providers] Warning: could not read '{self._cookie_source}' cookies "
+                logger.warning(
+                    f"Warning: could not read '{self._cookie_source}' cookies "
                     f"(not installed, locked, or profile not found) — continuing without "
                     f"cookies. Try closing the browser and retrying, or switch to "
                     f"'Automatic' mode in Settings."
@@ -342,8 +345,8 @@ class BaseProvider(ABC):
         # use the first one that works (see _detect_browser_for_cookies).
         resolution = _detect_browser_for_cookies()
         if resolution is None:
-            print(
-                "[providers] Warning: all browsers tried in 'Automatic' mode "
+            logger.warning(
+                "Warning: all browsers tried in 'Automatic' mode "
                 "(Firefox, Brave, Chrome, Edge) failed — continuing without "
                 "cookies. If this content requires a session/cookies, the "
                 "download may fail."
@@ -455,8 +458,8 @@ def _probe_impersonate_targets() -> list:
         probe = YoutubeDL({"quiet": True, "no_warnings": True})
         available = probe._get_available_impersonate_targets()
     except Exception as exc:
-        print(
-            f"[providers] Unexpected error while probing impersonate targets: "
+        logger.warning(
+            f"Unexpected error while probing impersonate targets: "
             f"{exc!r} — falling back to a User-Agent-based approach."
         )
         return []
@@ -466,8 +469,8 @@ def _probe_impersonate_targets() -> list:
             import curl_cffi
 
             installed_version = getattr(curl_cffi, "__version__", "unknown")
-            print(
-                f"[providers] curl_cffi is installed (version {installed_version}) BUT "
+            logger.warning(
+                f"curl_cffi is installed (version {installed_version}) BUT "
                 f"yt-dlp doesn't see any usable impersonate target — most likely "
                 f"it's outside the curl_cffi version range this yt-dlp version "
                 f"supports (yt-dlp generally supports a specific range, not "
@@ -479,8 +482,8 @@ def _probe_impersonate_targets() -> list:
                 f"depends on your yt-dlp version — verify with the command above)."
             )
         except ImportError:
-            print(
-                "[providers] curl_cffi is not installed — impersonate disabled, "
+            logger.info(
+                "curl_cffi is not installed — impersonate disabled, "
                 "falling back to a User-Agent-based approach."
             )
         return []
@@ -505,18 +508,18 @@ def _resolve_desktop_impersonate_target():
     for wanted_client in ("chrome", "edge"):
         for target, _handler in available:
             if target.client == wanted_client and target.os not in ("android", "ios"):
-                print(f"[providers] Found impersonate target for TikTok: {target}")
+                logger.info(f"Found impersonate target for TikTok: {target}")
                 return target
 
     # No Chrome/Edge — fall back to any other desktop (non-mobile) target
     # (could be Safari or Firefox).
     for target, _handler in available:
         if target.os not in ("android", "ios"):
-            print(f"[providers] Found impersonate target for TikTok (no chrome/edge, using alternative): {target}")
+            logger.info(f"Found impersonate target for TikTok (no chrome/edge, using alternative): {target}")
             return target
 
-    print(
-        "[providers] curl_cffi is installed and supported but no DESKTOP "
+    logger.warning(
+        "curl_cffi is installed and supported but no DESKTOP "
         "target was found (only mobile targets may be available) — falling "
         "back to a User-Agent-based approach."
     )
@@ -545,19 +548,19 @@ def _resolve_instagram_impersonate_target():
 
     for target, _handler in available:
         if target.client in ("chrome", "edge") and target.os in ("ios", "android"):
-            print(f"[providers] Found mobile Chrome/Edge impersonate target for Instagram: {target}")
+            logger.info(f"Found mobile Chrome/Edge impersonate target for Instagram: {target}")
             return target
 
     for target, _handler in available:
         if target.client in ("chrome", "edge"):
-            print(
-                f"[providers] No mobile Chrome/Edge for Instagram, using desktop "
+            logger.info(
+                f"No mobile Chrome/Edge for Instagram, using desktop "
                 f"Chrome/Edge (same profile proven to work for TikTok): {target}"
             )
             return target
 
-    print(
-        "[providers] No Chrome/Edge impersonate target found for Instagram "
+    logger.warning(
+        "No Chrome/Edge impersonate target found for Instagram "
         "— deliberately skipping Safari/iOS targets (known TLS failure in "
         "this environment); falling back to a User-Agent-based approach."
     )

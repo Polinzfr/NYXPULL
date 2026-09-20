@@ -1,168 +1,152 @@
-<<<<<<< HEAD
-# Medya İndirici
+🌍 **Language:** [English](README.md) | [Türkçe](README.tr.md)
 
-Modern, modüler ve açık kaynak bir **Medya İndirme ve Dönüştürme** masaüstü uygulaması. YouTube ve yt-dlp tarafından desteklenen yüzlerce siteden (YouTube, TikTok, Instagram, Twitter/X ve daha fazlası) video veya ses indirmenizi sağlar; MP4, MP3 ve WAV formatlarına dönüştürme desteği sunar.
+# Media Downloader
 
-![Uygulama Ekran Görüntüsü](docs/screenshot.png)
+A modern, modular, open-source desktop application for **downloading and converting media**. It lets you download video or audio from YouTube and hundreds of other sites supported by yt-dlp (YouTube, TikTok, Instagram, Twitter/X and more), with conversion to MP4, MP3 and WAV.
 
-> **Not:** Ekran görüntüsü henüz eklenmedi. Uygulamayı çalıştırdıktan sonra bir ekran görüntüsü alıp `docs/screenshot.png` olarak kaydedebilirsiniz.
-
----
-
-## Özellikler
-
-- **Link analizi** — Başlık, süre ve thumbnail önizlemesi
-- **Çoklu platform desteği** — YouTube, TikTok, Instagram, Twitter/X ve yt-dlp'nin desteklediği diğer siteler
-- **Playlist desteği** — Küçük resimli, seçilebilir (checkbox) liste ile toplu indirme
-- **Sürükle-bırak** — Pencerenin herhangi bir yerine link (veya birden fazla link) bırakarak indirme başlatma
-- **Çoklu format** — MP4 (video), MP3 ve WAV (ses)
-- **Kalite seçimi** — En yüksek, 1080p, 720p ve 320 kbps ses
-- **Kuyruk tabanlı indirme** — Aynı anda birden fazla indirme (ayarlanabilir eşzamanlılık)
-- **İptal / Duraklat-Devam Ettir** — Her indirme (tekil veya playlist içindeki her video) ayrı ayrı iptal edilebilir veya duraklatılıp devam ettirilebilir
-- **Hız sınırlama** — İsteğe bağlı KB/s cinsinden indirme hız limiti
-- **Altyazı indirme** — Seçilen dillerde altyazıyı `.srt` olarak indirme
-- **İndirme Geçmişi** — Tamamlanan indirmelerin platform, başlık ve thumbnail'iyle listesi; klasörde gösterme ve geçmişten silme
-- **Çoklu dil desteği** — Türkçe, İngilizce, Almanca, İspanyolca (i18n)
-- **Ses bildirimleri** — İndirme tamamlandığında/başarısız olduğunda özelleştirilebilir ses (Windows sistem sesleri veya kendi dosyanız)
-- **Sistem tepsisi** — Pencereyi kapatınca arka planda tepsiye küçültme, tepsiden bildirim ve aktif indirme varken çıkış onayı
-- **Çerez / oturum desteği** — Giriş gerektiren içerikler için tarayıcı çerezlerini otomatik kullanma veya cookies.txt dosyası belirtme
-- **Klasör seçici** — İndirme konumunu özgürce belirleme
-- **Arka plan işleme** — Threading ile donmayan arayüz
-- **Canlı ilerleme** — Progress bar, hız ve kalan süre göstergesi
-- **Karanlık / aydınlık mod** — Sistem teması veya manuel seçim
-- **Güncelleme kontrolü** — yt-dlp için sürüm kontrolü
-- **Hata yönetimi** — Ağ, geçersiz link ve FFmpeg eksikliği için anlaşılır mesajlar
-- **Dosya loglama** — Tüm hata/teşhis mesajları `~/.medya_indirici/logs/` altında günlük log dosyalarına da yazılır
+![Application Screenshot](docs/screenshot(en).png)
 
 ---
 
-## Sistem Gereksinimleri
+## Features
 
-| Gereksinim | Minimum |
-|------------|---------|
+- **Link analysis** — Title, duration and thumbnail preview
+- **Multi-platform support** — YouTube, TikTok, Instagram, Twitter/X and any other site supported by yt-dlp
+- **Playlist support** — Bulk download from a selectable (checkbox) list with thumbnails
+- **Drag and drop** — Start downloads by dropping one or more links anywhere on the window
+- **Multiple formats** — MP4 (video), MP3 and WAV (audio)
+- **Quality selection** — Best available, 1080p, 720p and 320 kbps audio
+- **Queue-based downloads** — Multiple simultaneous downloads (adjustable concurrency)
+- **Cancel / Pause-Resume** — Every download (single items or each video inside a playlist) can be cancelled, or paused and resumed, individually
+- **Speed limiting** — Optional download speed limit in KB/s
+- **Subtitle download** — Download subtitles as `.srt` in the languages you choose
+- **Download history** — List of completed downloads with platform, title and thumbnail; show in folder and delete from history
+- **Multi-language support** — Turkish, English, German, Spanish (i18n)
+- **Sound notifications** — Customizable sound on download success/failure (Windows system sounds or your own file)
+- **System tray** — Minimize to the tray when the window is closed, tray notifications, and an exit confirmation while downloads are active
+- **Cookie / session support** — Automatically use browser cookies for content that requires login, or point to a cookies.txt file
+- **Folder picker** — Freely choose the download location
+- **Background processing** — Responsive, non-freezing UI thanks to threading
+- **Live progress** — Progress bar, speed and remaining time indicators
+- **Dark / light mode** — Follows the system theme or manual selection
+- **Update check** — Version check for yt-dlp
+- **Error handling** — Clear messages for network issues, invalid links and missing FFmpeg
+- **File logging** — Application events are written to `logs/app.log` and errors (with full details) to `logs/error.log`; files rotate daily and the last 14 days are kept
+
+---
+
+## System Requirements
+
+| Requirement | Minimum |
+|-------------|---------|
 | Python | 3.10+ |
-| FFmpeg | Sistem PATH'inde erişilebilir olmalı |
-| İşletim Sistemi | Windows, macOS, Linux |
-
-### FFmpeg Kurulumu
-
-Uygulama ses/video dönüştürme işlemleri için **FFmpeg** gerektirir.
-
-**Windows:**
-1. [ffmpeg.org/download.html](https://ffmpeg.org/download.html) adresinden indirin
-2. `bin` klasörünü sistem PATH'ine ekleyin
-3. Terminalde `ffmpeg -version` komutuyla doğrulayın
-
-**macOS (Homebrew):**
-```bash
-brew install ffmpeg
-```
-
-**Linux (Debian/Ubuntu):**
-```bash
-sudo apt update && sudo apt install ffmpeg
-```
+| FFmpeg | Must be available in the system PATH |
+| Operating System | Windows, macOS, Linux |
 
 ---
 
-## Kurulum
+## Installation
+
+**1. Download the project and install the Python dependencies:**
 
 ```bash
-# Depoyu klonlayın
-git clone https://github.com/KULLANICI_ADINIZ/medya-indirici.git
-cd medya-indirici
-
-# Sanal ortam oluşturun (önerilir)
-python -m venv venv
-
-# Windows
-venv\Scripts\activate
-
-# macOS / Linux
-source venv/bin/activate
-
-# Bağımlılıkları yükleyin
+git clone https://github.com/Polinzfr/Video-Downloader.git
+cd Video-Downloader
 pip install -r requirements.txt
 ```
 
+**2. Install FFmpeg** (required for audio/video conversion; `requirements.txt` only installs Python packages, so FFmpeg has to be installed separately):
+
+```bash
+# Windows
+winget install Gyan.FFmpeg
+
+# macOS (Homebrew)
+brew install ffmpeg
+
+# Linux (Debian/Ubuntu)
+sudo apt update && sudo apt install ffmpeg
+```
+
+You can verify the installation with `ffmpeg -version`. On Windows, close and reopen your terminal after installing.
+
 ---
 
-## Kullanım
+## Usage
 
 ```bash
 python main.py
 ```
 
-1. Medya linkini yapıştırın (veya pencereye sürükleyip bırakın; panoya kopyalarsanız otomatik algılama açıksa link kutusuna otomatik yazılır)
-2. **Analiz Et** butonuna tıklayın
-3. Playlist ise indirmek istediğiniz videoları seçin
-4. Format ve kaliteyi seçin
-5. Kayıt klasörünü belirleyin
-6. **İndirmeyi Başlat** ile indirmeyi başlatın — indirme sırasında her satırı ayrı ayrı duraklatabilir/devam ettirebilir veya iptal edebilirsiniz
-7. Geçmiş indirmelerinizi üst bardaki 📜 butonundan görüntüleyin
-8. Pencereyi kapatırsanız (Ayarlar'da açıksa) uygulama sistem tepsisine küçülür, indirmeler arka planda devam eder
+1. Paste the media link or drag and drop it onto the window
+2. Click **Analyze**
+3. If it's a playlist, select the videos you want to download
+4. Choose the format and quality
+5. Choose the save folder
+6. Click **Start Download** — during the download you can pause/resume or cancel each row individually
+7. View your past downloads with the 📜 button in the top bar
+8. If you close the window (when enabled in Settings), the app minimizes to the system tray and downloads continue in the background
 
 ---
 
-## Proje Yapısı
+## Project Structure
 
 ```
-medya-indirici/
-├── main.py               # Uygulama giriş noktası
-├── ui.py                 # CustomTkinter arayüzü
-├── downloader.py         # yt-dlp ve FFmpeg iş mantığı
-├── providers.py          # Platforma özel indirme ayarları (YouTube/TikTok/Instagram/Twitter/genel)
-├── task_queue.py         # Producer-Consumer indirme kuyruğu
-├── config.py             # Kalıcı uygulama ayarları
-├── i18n.py                # Çoklu dil desteği (tr/en/de/es)
-├── history_manager.py    # İndirme geçmişi (JSON persistence)
-├── history_dialog.py     # İndirme Geçmişi penceresi
-├── batch_dialog.py       # Playlist toplu seçim penceresi
-├── settings_dialog.py    # Ayarlar penceresi
-├── sound_notifier.py     # Ses bildirimi modülü
-├── update_checker.py     # yt-dlp güncelleme kontrolü
-├── cookies/               # Kullanıcı çerez dosyaları (git'e dahil değil)
-├── docs/                  # Ekran görüntüleri ve belgeler
-├── requirements.txt       # Python bağımlılıkları
+Video-Downloader/
+├── main.py               # Application entry point
+├── ui.py                 # CustomTkinter interface
+├── downloader.py         # yt-dlp and FFmpeg business logic
+├── providers.py          # Platform-specific download settings (YouTube/TikTok/Instagram/Twitter/generic)
+├── task_queue.py         # Producer-Consumer download queue
+├── config.py             # Persistent application settings
+├── i18n.py               # Multi-language support (tr/en/de/es)
+├── history_manager.py    # Download history (JSON persistence)
+├── history_dialog.py     # Download History window
+├── batch_dialog.py       # Playlist bulk-selection window
+├── settings_dialog.py    # Settings window
+├── sound_notifier.py     # Sound notification module
+├── update_checker.py     # yt-dlp update check
+├── cookies/              # User cookie files (not included in git)
+├── logs/                 # Log files (created at runtime, not included in git)
+├── docs/                 # Screenshots and documentation
+├── requirements.txt      # Python dependencies
 ├── .gitignore
-└── README.md
+├── README.md             # English documentation
+└── README.tr.md          # Turkish documentation
 ```
 
 ---
 
-## Teknoloji Yığını
+## Tech Stack
 
-| Katman | Teknoloji |
-|--------|-----------|
-| Arayüz | [CustomTkinter](https://github.com/TomSchimansky/CustomTkinter) |
-| İndirme | [yt-dlp](https://github.com/yt-dlp/yt-dlp) |
-| Dönüştürme | [FFmpeg](https://ffmpeg.org/) (sistem) |
-| Görüntü | [Pillow](https://python-pillow.org/) |
-| TLS/HTTP2 taklidi (opsiyonel) | [curl_cffi](https://github.com/yifeikong/curl_cffi) |
-| Ses (opsiyonel) | [pygame](https://www.pygame.org/) |
-| Sürükle-bırak (opsiyonel) | [tkinterdnd2](https://github.com/pmgagne/tkinterdnd2) |
-| Sistem tepsisi (opsiyonel) | [pystray](https://github.com/moses-palmer/pystray) |
-
----
-
-## Katkıda Bulunma
-
-1. Fork yapın
-2. Feature branch oluşturun (`git checkout -b feature/yeni-ozellik`)
-3. Değişikliklerinizi commit edin
-4. Pull Request açın
+| Layer | Technology |
+|-------|------------|
+| UI | [CustomTkinter](https://github.com/TomSchimansky/CustomTkinter) |
+| Downloading | [yt-dlp](https://github.com/yt-dlp/yt-dlp) |
+| Conversion | [FFmpeg](https://ffmpeg.org/) (system) |
+| Imaging | [Pillow](https://python-pillow.org/) |
+| TLS/HTTP2 impersonation (optional) | [curl_cffi](https://github.com/yifeikong/curl_cffi) |
+| Audio (optional) | [pygame](https://www.pygame.org/) |
+| Drag and drop (optional) | [tkinterdnd2](https://github.com/pmgagne/tkinterdnd2) |
+| System tray (optional) | [pystray](https://github.com/moses-palmer/pystray) |
 
 ---
 
-## Lisans
+## Contributing
 
-Bu proje açık kaynak olarak paylaşılmaktadır. Kendi lisansınızı `LICENSE` dosyasına ekleyebilirsiniz.
+1. Fork the repository
+2. Create a feature branch (`git checkout -b feature/new-feature`)
+3. Commit your changes
+4. Open a Pull Request
 
 ---
 
-## Sorumluluk Reddi
+## License
 
-Bu araç yalnızca yasal olarak indirmeye hakkınız olan içerikler için kullanılmalıdır. Telif hakkı sahibi platformların kullanım şartlarına uyun.
-=======
-# Video-Downloader
->>>>>>> 610a23efe87341612e17789855e081afe3643ed9
+This project is shared as open source. You can add your own license in the `LICENSE` file.
+
+---
+
+## Disclaimer
+
+This tool should only be used for content you have the legal right to download. Please respect the terms of service of the platforms and the rights of copyright holders.

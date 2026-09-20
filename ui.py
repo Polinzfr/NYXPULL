@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import threading
 import time
 from pathlib import Path
@@ -35,13 +36,15 @@ from batch_dialog import BatchDialog
 import update_checker
 import sound_notifier
 
+logger = logging.getLogger(__name__)
+
 try:
     from tkinterdnd2 import DND_TEXT, TkinterDnD
 
     _DND_AVAILABLE = True
 except ImportError as exc:
     _DND_AVAILABLE = False
-    print(f"[ui] Sürükle-bırak desteği kullanılamıyor (tkinterdnd2 kurulu değil, önemsiz): {exc!r}")
+    logger.info("Drag-and-drop support unavailable (tkinterdnd2 not installed, harmless): %r", exc)
 
 try:
     import pystray
@@ -50,21 +53,21 @@ try:
     _TRAY_AVAILABLE = True
 except ImportError as exc:
     _TRAY_AVAILABLE = False
-    print(f"[ui] Sistem tepsisi desteği kullanılamıyor (pystray kurulu değil, önemsiz): {exc!r}")
+    logger.info("System tray support unavailable (pystray not installed, harmless): %r", exc)
 
-# customtkinter'ın CTk'si zaten bir tkinter.Tk alt sınıfı; tkinterdnd2'nin
-# kendi TkinterDnD.Tk'siyle DOĞRUDAN çoklu kalıtım MRO çakışmasına yol açar.
-# Bilinen çözüm: sadece sürükle-bırak metodlarını (drop_target_register,
-# dnd_bind vb.) sağlayan DnDWrapper mixin'ini kullanmak — gerçek bir Tk alt
-# sınıfı değil, __init__ içinde TkinterDnD._require(self) çağrılınca CTk'nin
-# ÜZERİNE sürükle-bırak desteği ekleniyor. tkinterdnd2 kurulu değilse
-# uygulama normal (DnD'siz) çalışmaya devam eder.
+# customtkinter's CTk is already a tkinter.Tk subclass; combining it DIRECTLY with tkinterdnd2's
+# own TkinterDnD.Tk through multiple inheritance causes an MRO conflict. The known workaround is
+# to use only the DnDWrapper mixin, which provides the drag-and-drop methods
+# (drop_target_register, dnd_bind, etc.). It is not a real Tk subclass; calling
+# TkinterDnD._require(self) in __init__ adds drag-and-drop support ON TOP of CTk. If tkinterdnd2
+# isn't installed, the app keeps working normally without drag and drop.
 _APP_BASE_CLASSES = (ctk.CTk, TkinterDnD.DnDWrapper) if _DND_AVAILABLE else (ctk.CTk,)
 
 
 def _build_tray_icon_image() -> "Image.Image":
-    """Basit, tek dosyalık bir tepsi ikonu üretir (harici bir .ico/.png
-    asset'ine bağımlı olmamak için) — mavi zemin üzerinde bir indirme oku."""
+    """Generates a simple single-file tray icon (so we don't depend on an external .ico/.png asset)
+    - a download arrow on a blue background.
+    """
     size = 64
     img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     draw = ImageDraw.Draw(img)
@@ -206,16 +209,15 @@ class MediaDownloaderApp(*_APP_BASE_CLASSES):
         # signal when the window closes.
         self.protocol("WM_DELETE_WINDOW", self._on_close)
 
-        # Sürükle-bırak: pencerenin HERHANGİ bir yerine link bırakılabilir.
-        # DÜZELTME: Önce sadece url_entry'ye (bir CTkEntry — composite bir
-        # widget) bağlamıştık; müşteri tarafında hiç tetiklenmedi. customtkinter
-        # widget'ları çoğunlukla bir Canvas/Frame üzerine inşa edildiği için
-        # tkinterdnd2'nin OLE drag&drop kaydı bazı Windows kurulumlarında bu
-        # composite widget'larda güvenilir çalışmıyor. Bunun yerine kök
-        # pencereye (self) kaydediyoruz — Tk'nin alt widget'ları (Toplevel
-        # olmayanlar) aynı native pencereyi (HWND) paylaşır, yani nereye
-        # bırakılırsa bırakılsın yakalanır. tkinterdnd2 kurulu değilse bu
-        # adım atlanır — DnD, uygulamanın çalışması için zorunlu değil.
+        # Drag and drop: a link can be dropped ANYWHERE on the window. FIX: this used to
+        # be bound only to url_entry (a CTkEntry, which is a composite widget) and never
+        # triggered on some machines. customtkinter widgets are mostly built on top of a
+        # Canvas/Frame, so tkinterdnd2's OLE drag&drop registration doesn't work reliably
+        # on such composite widgets on some Windows setups. Instead we register on the
+        # root window (self) - Tk child widgets (non-Toplevel) share the same native
+        # window (HWND), so a drop is caught wherever it lands. If tkinterdnd2 isn't
+        # installed this step is skipped - drag and drop isn't required for the app to
+        # work.
         if _DND_AVAILABLE:
             self.drop_target_register(DND_TEXT)
             self.dnd_bind("<<Drop>>", self._on_url_drop)
@@ -270,16 +272,14 @@ class MediaDownloaderApp(*_APP_BASE_CLASSES):
         BatchDialog(parent=self, i18n=self.i18n, on_urls_submitted=self._on_batch_urls_submitted)
 
     def _on_url_drop(self, event) -> None:
-        """URL kutusuna sürükle-bırak ile bırakılan link(ler)i işler.
+        """Handles link(s) dropped onto the URL box via drag and drop.
 
-        DÜZELTME: Tarayıcılar bir linki sürüklerken genelde SADECE URL'yi
-        değil, URL'nin ardından sayfa başlığını da ayrı bir satırda
-        gönderir (ör. "https://...\\r\\nVideo Başlığı\\r\\n"). Eski kod
-        .split() ile TÜM boşluklara göre ayırıyordu — bu yüzden başlıktaki
-        her kelime ayrı bir "URL" sanılıp bozuk veri Analiz Et'e gidiyordu.
-        Artık sadece satır satır ayrılıyor ve GERÇEKTEN http(s) ile
-        başlayan satırlar URL olarak kabul ediliyor; başlık gibi diğer
-        satırlar sessizce atılıyor.
+        FIX: when dragging a link, browsers usually send not ONLY the URL but also the page title
+        on a separate line after it (e.g. "https://...\\r\\nVideo Title\\r\\n"). The old code split
+        on ALL whitespace with .split() - so every word of the title was mistaken for a separate
+        "URL" and garbage data reached Analyze. Now we split line by line and only lines that
+        ACTUALLY start with http(s) count as URLs; other lines, such as the title, are silently
+        discarded.
         """
         if self._is_busy:
             return
@@ -321,7 +321,7 @@ class MediaDownloaderApp(*_APP_BASE_CLASSES):
             "completed": 0,
             "failed": [],
             "cancelled": 0,
-            "label": "Toplu indirme",
+            "label": self.i18n.t("batch_label_bulk"),
             "finished_notified": False,
             "processed_ids": set(),
         }
@@ -354,7 +354,7 @@ class MediaDownloaderApp(*_APP_BASE_CLASSES):
                 self._minimize_to_tray()
                 return
             except Exception as exc:
-                print(f"[ui] Sistem tepsisine küçültme başarısız, normal kapatmaya düşülüyor: {exc!r}")
+                logger.warning("Minimizing to the system tray failed, falling back to a normal close: %r", exc)
         self._shutdown_and_destroy()
 
     def _shutdown_and_destroy(self) -> None:
@@ -378,17 +378,16 @@ class MediaDownloaderApp(*_APP_BASE_CLASSES):
         self.destroy()
 
     def _minimize_to_tray(self) -> None:
-        """Pencereyi gizleyip sistem tepsisinde bir ikon başlatır.
+        """Hides the window and starts an icon in the system tray.
 
-        pystray.Icon.run() bloklayan bir çağrı olduğundan ayrı bir daemon
-        thread'de çalıştırılıyor — Tkinter mainloop'unu asla bloklamaz. Tepsi
-        menüsündeki callback'ler (pystray'in kendi thread'inde çalışır) ana
-        thread'e self.after(0, ...) ile dispatch ediliyor; task_queue.py'nin
-        UI güncellemelerinde kullandığı aynı desen.
+        pystray.Icon.run() is a blocking call, so it runs in a separate daemon thread - it never
+        blocks the Tkinter mainloop. Callbacks from the tray menu (which run in pystray's own
+        thread) are dispatched to the main thread with self.after(0, ...), the same pattern
+        task_queue.py uses for UI updates.
         """
         self.withdraw()
         if self._tray_icon is not None:
-            return  # zaten çalışıyor
+            return  # already running
         image = _build_tray_icon_image()
         menu = pystray.Menu(
             pystray.MenuItem(self.i18n.t("tray_show"), self._on_tray_show, default=True),
@@ -413,10 +412,10 @@ class MediaDownloaderApp(*_APP_BASE_CLASSES):
         self.after(0, self._handle_tray_quit_request)
 
     def _handle_tray_quit_request(self) -> None:
-        """Tepsi menüsünden 'Çıkış' seçilince çağrılır — aktif bir indirme
-        varsa (tekil ya da bitmemiş bir playlist batch'i) kullanıcıyı
-        onaylatmadan uygulamayı KAPATMAZ, yarım kalan indirme sessizce iptal
-        olmasın diye."""
+        """Called when 'Quit' is chosen from the tray menu - if a download is active (a single one
+        or an unfinished playlist batch) it does NOT close the app without asking the user to
+        confirm, so that a half-finished download isn't cancelled silently.
+        """
         batch_active = bool(self._playlist_batch) and not self._playlist_batch.get("finished_notified", False)
         has_active_download = self._single_task_id is not None or batch_active
 
@@ -428,8 +427,9 @@ class MediaDownloaderApp(*_APP_BASE_CLASSES):
         self._shutdown_and_destroy()
 
     def _confirm_dialog(self, title: str, message: str) -> bool:
-        """Basit bir Evet/Hayır onay penceresi — _show_notification_dialog
-        ile aynı görsel dil, ama tek OK butonu yerine iki seçenekli."""
+        """A simple Yes/No confirmation window - the same visual language as
+        _show_notification_dialog, but with two choices instead of a single OK button.
+        """
         dialog = ctk.CTkToplevel(self)
         dialog.title(title)
         dialog.transient(self)
@@ -714,10 +714,10 @@ class MediaDownloaderApp(*_APP_BASE_CLASSES):
 
         self.audio_quality_menu = ctk.CTkOptionMenu(
             options_frame,
-            values=["En Yüksek", "320kbps", "256kbps", "192kbps", "160kbps", "128kbps", "64kbps", "32kbps"],
+            values=self._video_audio_bitrate_options(),
         )
         self.audio_quality_menu.grid(row=1, column=1, padx=8, pady=(0, 16), sticky="ew")
-        self.audio_quality_menu.set("En Yüksek")
+        self.audio_quality_menu.set(self.i18n.t("quality_best"))
 
         self.quality_menu = ctk.CTkOptionMenu(
             options_frame,
@@ -766,8 +766,8 @@ class MediaDownloaderApp(*_APP_BASE_CLASSES):
         )
         self.status_label.grid(row=0, column=0, padx=16, pady=(12, 4), sticky="ew")
 
-        # İptal / Duraklat-Devam butonları — sadece bir indirme aktifken
-        # anlamlı, bu yüzden varsayılan gizli (_set_busy açıp kapatıyor).
+        # Cancel / Pause-Resume buttons - only meaningful while a download is active, so
+        # they are hidden by default (_set_busy shows/hides them).
         control_frame = ctk.CTkFrame(self.progress_frame, fg_color="transparent")
         control_frame.grid(row=0, column=1, padx=(0, 16), pady=(12, 4), sticky="e")
 
@@ -930,12 +930,19 @@ class MediaDownloaderApp(*_APP_BASE_CLASSES):
             return title
         return title[: max_len - 3] + "..."
 
+    def _video_audio_bitrate_options(self) -> list[str]:
+        """Options of the audio quality menu shown next to the video quality menu."""
+        return [
+            self.i18n.t("quality_best"),
+            "320kbps", "256kbps", "192kbps", "160kbps", "128kbps", "64kbps", "32kbps",
+        ]
+
     def _resolve_audio_bitrate(self, media_format: str, audio_selection_label: str) -> Optional[str]:
         """Converts the selected quality label into the audio_bitrate value
         downloader.py understands.
         """
         label = audio_selection_label.strip()
-        if label in ("En İyi Ses", "En Yüksek"):
+        if self.i18n.is_best_quality_label(label):
             return "best"
         if media_format in AUDIO_FORMATS:
             return label.lower().replace("kbps", "").strip() + "k"
@@ -955,14 +962,15 @@ class MediaDownloaderApp(*_APP_BASE_CLASSES):
         else:
             self.audio_quality_menu.grid()
             self.audio_quality_header.grid()
-            self.audio_quality_menu.configure(values=["En Yüksek", "320kbps", "256kbps", "192kbps", "160kbps", "128kbps", "64kbps", "32kbps"])
+            self.audio_quality_menu.configure(values=self._video_audio_bitrate_options())
 
         current_key = self.i18n.quality_key_from_label(self.quality_menu.get())
 
         if choice in AUDIO_FORMATS:
-            options = ["En İyi Ses", "320 kbps", "256 kbps", "192 kbps", "128 kbps", "64 kbps", "32 kbps"]
+            options = self.i18n.audio_quality_options()
             self.quality_menu.configure(values=options)
-            self.quality_menu.set("320 kbps")
+            default_audio = self.i18n.t(getattr(self.settings, "default_audio_quality_key", "audio_320"))
+            self.quality_menu.set(default_audio if default_audio in options else options[1])
         else:
             options = self.i18n.video_quality_options()
             self.quality_menu.configure(values=options)
@@ -1032,30 +1040,27 @@ class MediaDownloaderApp(*_APP_BASE_CLASSES):
     def _show_notification_dialog(self, title: str, message: str, is_error: bool) -> None:
         """Custom Toplevel used instead of messagebox.showinfo/showerror.
 
-        Windows' native MessageBox API (which tkinter.messagebox wraps)
-        automatically plays its own system sound (Asterisk/Hand) based on
-        the info/error icon — even if our code never calls it explicitly.
-        tkinter.messagebox offers no way to suppress that. The only fix is
-        to avoid the native dialog entirely and draw our own (silent) popup,
-        so sound is now controlled solely through sound_notifications.
+        Windows' native MessageBox API (which tkinter.messagebox wraps) automatically plays its own
+        system sound (Asterisk/Hand) based on the info/error icon - even if our code never calls it
+        explicitly. tkinter.messagebox offers no way to suppress that. The only fix is to avoid the
+        native dialog entirely and draw our own (silent) popup, so sound is now controlled solely
+        through sound_notifications.
 
-        Blocks like messagebox.showinfo() does (via self.wait_window) —
-        the existing "show popup first, open folder on OK" ordering (see
-        _handle_single_task_update/_finish_playlist_batch) depends on this
-        blocking behavior being preserved.
+        Blocks like messagebox.showinfo() does (via self.wait_window) - the existing "show popup
+        first, open folder on OK" ordering (see _handle_single_task_update/_finish_playlist_batch)
+        depends on this blocking behavior being preserved.
 
-        İstisna: pencere sistem tepsisine küçültülmüşken (self._tray_icon
-        dolu) bir Toplevel açmak anlamsız — kullanıcı görmüyor. Bu durumda
-        pystray'in native bildirimine (icon.notify) düşülüyor; başarısız
-        olursa (bazı Linux DE'lerinde bildirim servisi olmayabilir) pencere
-        geri getirilip normal diyalog gösteriliyor.
+        Exception: while the window is minimized to the system tray (self._tray_icon is set),
+        opening a Toplevel is pointless - the user can't see it. In that case we fall back to
+        pystray's native notification (icon.notify); if that fails (some Linux desktop environments
+        may have no notification service) the window is restored and the normal dialog is shown.
         """
         if self._tray_icon is not None:
             try:
                 self._tray_icon.notify(message, title)
                 return
             except Exception as exc:
-                print(f"[ui] Tepsi bildirimi gösterilemedi, pencere geri getiriliyor: {exc!r}")
+                logger.warning("Tray notification could not be shown, restoring the window: %r", exc)
                 self._restore_from_tray()
 
         dialog = ctk.CTkToplevel(self)
@@ -1102,19 +1107,19 @@ class MediaDownloaderApp(*_APP_BASE_CLASSES):
                 if on_success:
                     self.after(0, lambda r=result: on_success(r))
             except FFmpegNotFoundError as exc:
-                err_msg = str(exc)
+                err_msg = self.i18n.exception_message(exc)
                 self.after(0, lambda: self._show_error(self.i18n.t("ffmpeg_error"), err_msg))
             except InvalidURLError as exc:
-                err_msg = str(exc)
+                err_msg = self.i18n.exception_message(exc)
                 self.after(0, lambda: self._show_error(self.i18n.t("invalid_link"), err_msg))
             except NetworkError as exc:
-                err_msg = str(exc)
+                err_msg = self.i18n.exception_message(exc)
                 self.after(0, lambda: self._show_error(self.i18n.t("network_error"), err_msg))
             except DownloadError as exc:
-                err_msg = str(exc)
+                err_msg = self.i18n.exception_message(exc)
                 self.after(0, lambda: self._show_error(self.i18n.t("download_error"), err_msg))
             except Exception as exc:
-                err_msg = str(exc)
+                err_msg = self.i18n.exception_message(exc)
                 self.after(0, lambda: self._show_error(self.i18n.t("download_error"), err_msg))
             finally:
                 self.after(0, lambda: self._set_busy(False))
@@ -1127,15 +1132,13 @@ class MediaDownloaderApp(*_APP_BASE_CLASSES):
 
 
     def _get_empty_thumbnail(self) -> ctk.CTkImage:
-        """'Resim yok' demek yerine her zaman gerçek (1x1 şeffaf) bir görsel döndürür.
+        """Always returns a real (1x1 transparent) image instead of saying "no image".
 
-        Kök neden: Tkinter, configure(image=None) çağrıldığında önceki
-        PhotoImage referansını serbest bırakmaya çalışıyor; o referans zaten
-        garbage collector tarafından geçersiz kılınmışsa "pyimage... doesn't
-        exist" TclError'ı fırlatıyor. Bunun yerine hep GEÇERLİ (boş ama gerçek)
-        bir görsele geçiş yaparak bu kod yolunu tamamen bypass ediyoruz. Görsel
-        self üzerinde kalıcı olarak tutulur (tek sefer oluşturulur), böylece
-        kendisi de asla GC'lenmez.
+        Root cause: when configure(image=None) is called, Tkinter tries to release the previous
+        PhotoImage reference; if that reference has already been invalidated by the garbage
+        collector, it raises a "pyimage... doesn't exist" TclError. Instead we always switch to a
+        VALID (empty but real) image and bypass that code path entirely. The image is kept
+        permanently on self (created once), so it is never garbage-collected itself either.
         """
         if self._empty_thumbnail is None:
             blank = Image.new("RGBA", (1, 1), (0, 0, 0, 0))
@@ -1143,10 +1146,10 @@ class MediaDownloaderApp(*_APP_BASE_CLASSES):
         return self._empty_thumbnail
 
     def _set_main_thumbnail(self, image: Optional[Image.Image], placeholder_text: Optional[str] = None) -> None:
-        """Sol taraftaki büyük önizleme kutusunu günceller.
+        """Updates the large preview box on the left.
 
-        _update_video_info, _update_playlist_info (ana kapak) ve playlist
-        satırına tıklama (_on_entry_click) arasında paylaşılan ortak mantık.
+        Shared logic between _update_video_info, _update_playlist_info (main cover) and clicking a
+        playlist row (_on_entry_click).
         """
         t = self.i18n.t
         if image:
@@ -1158,11 +1161,12 @@ class MediaDownloaderApp(*_APP_BASE_CLASSES):
                 size=(240, 135),
             )
             self.thumbnail_label.configure(image=self._thumbnail_ref, text="")
-            # Reference pinning: görseli widget'ın kendi attribute'una da bağlıyoruz.
+            # Reference pinning: also attach the image to the widget's own attribute
+            # so it isn't garbage collected.
             self.thumbnail_label.image = self._thumbnail_ref
         else:
-            # DİKKAT: configure(image=None) YERİNE her zaman geçerli boş bir
-            # görsel kullanıyoruz (bkz. _get_empty_thumbnail docstring'i).
+            # NOTE: always use a valid empty image INSTEAD of configure(image=None)
+            # (see the _get_empty_thumbnail docstring).
             empty = self._get_empty_thumbnail()
             self._thumbnail_ref = empty
             self.thumbnail_label.image = empty
@@ -1198,10 +1202,10 @@ class MediaDownloaderApp(*_APP_BASE_CLASSES):
         self._set_main_thumbnail(info.thumbnail_image)
 
         if info.error:
-            # Bu VideoInfo bir hata/erişilemezlik durumunu temsil ediyor
-            # (örn. gizli/silinmiş video). "analysis_done" yerine net bir
-            # durum mesajı gösteriyoruz; analyze_url'i tekrar çağırmıyoruz.
-            self.status_label.configure(text=f"Video kullanılamıyor: {info.error}")
+            # This VideoInfo represents an error/unavailable state (e.g. a hidden or
+            # deleted video). Instead of "analysis_done" we show a clear status
+            # message; analyze_url is not called again.
+            self.status_label.configure(text=t("video_unavailable", error=info.error))
         else:
             self.status_label.configure(text=t("analysis_done"))
         self.progress_bar.set(0)
@@ -1209,18 +1213,15 @@ class MediaDownloaderApp(*_APP_BASE_CLASSES):
         self.eta_label.configure(text=f"{t('remaining')}: —")
 
     def _show_playlist_panel(self) -> None:
-        """Playlist panelini gösterir.
+        """Shows the playlist panel.
 
-        DÜZELTME (bkz. konuşma — büyük playlist'lerde pencere animasyonu
-        "glitchleniyordu"): Panel artık animasyon SIRASINDA değil, animasyon
-        TAMAMEN BİTİNCE (on_complete) gridleniyor. Eskiden panel animasyon
-        başlamadan ÖNCE grid()'leniyordu — bu, yüzlerce satırlı bir
-        playlist'te her animasyon adımının (10 kez, ~15ms arayla) TÜM o
-        satırları yeniden yerleştirmeye çalışmasına, dolayısıyla pencerenin
-        "titremesine" ve son adımda hedef genişliğe tam ulaşamamasına
-        (etiketlerin kırpılması) yol açıyordu. Artık pencere ÖNCE (boş/dar
-        haliyle) hedef genişliğe büyüyor, panel İÇERİĞİ sadece bir kez, en
-        sonda yerleşiyor.
+        FIX (the window animation used to "glitch" with large playlists): the panel is now gridded
+        when the animation has COMPLETELY finished (on_complete), not DURING the animation.
+        Previously the panel was grid()-ed BEFORE the animation started - with a playlist of
+        hundreds of rows, every animation step (10 of them, ~15 ms apart) tried to re-layout ALL
+        those rows, so the window "jittered" and couldn't fully reach the target width in the last
+        step (labels got clipped). Now the window first grows (empty/narrow) to the target width,
+        and the panel CONTENT is laid out only once, at the very end.
         """
         width, height = (int(v) for v in self._playlist_geometry.split("x"))
 
@@ -1237,8 +1238,6 @@ class MediaDownloaderApp(*_APP_BASE_CLASSES):
     def _sync_select_all_button_text(self) -> None:
         if not self._playlist_info:
             return
-        # NOT: Bu metinler ileride i18n.py'a taşınabilir; şimdilik projedeki
-        # mevcut kısmen-hardcode paterniyle (örn. "Ses Kalitesi") tutarlı.
         if len(self._selected_indices) >= len(self._playlist_info.entries):
             self.playlist_select_btn.configure(text=self.i18n.t("deselect_all"))
         else:
@@ -1270,7 +1269,7 @@ class MediaDownloaderApp(*_APP_BASE_CLASSES):
         self._sync_select_all_button_text()
 
     def _update_playlist_info(self, playlist: PlaylistInfo) -> None:
-        """Analiz sonucu bir PlaylistInfo geldiğinde checkbox panelini kurar."""
+        """Builds the checkbox panel when a PlaylistInfo analysis result arrives."""
         self._playlist_info = playlist
         self._video_info = None
         self._selected_indices = {entry.index for entry in playlist.entries}
@@ -1280,7 +1279,8 @@ class MediaDownloaderApp(*_APP_BASE_CLASSES):
         self._entry_thumb_refs = {}
         self._selected_preview_index = None
 
-        # Önceki analizden kalan satırları temizle (yeniden analiz durumunda çakışmasın)
+        # Clear rows left over from the previous analysis (so they don't collide when
+        # re-analyzing)
         for widget in self.playlist_scroll.winfo_children():
             widget.destroy()
 
@@ -1306,8 +1306,8 @@ class MediaDownloaderApp(*_APP_BASE_CLASSES):
             )
             checkbox.grid(row=0, column=0, padx=(0, 6), sticky="w")
 
-            # 32x32 küçük thumbnail ikonu — başlangıçta gri placeholder,
-            # gerçek görsel arka planda (lazy) yüklenince yerine geçecek.
+            # Small 32x32 thumbnail icon - a gray placeholder at first; it is replaced
+            # when the real image is loaded lazily in the background.
             thumb_label = ctk.CTkLabel(
                 row_frame,
                 text="",
@@ -1332,36 +1332,33 @@ class MediaDownloaderApp(*_APP_BASE_CLASSES):
             )
             entry_label.grid(row=0, column=2, sticky="w")
 
-            # Satıra (thumbnail veya başlık üzerine) tıklanınca sol panelde önizleme
+            # Clicking a row (on its thumbnail or title) shows a preview in the left
+            # panel
             for widget in (row_frame, thumb_label, entry_label):
                 widget.bind("<Button-1>", lambda _event, e=entry: self._on_entry_click(e))
 
         self._sync_select_all_button_text()
 
-        # DÜZELTME (pencere animasyonu "glitchleniyor" — bkz. konuşma):
-        # Yukarıdaki döngü, playlist'teki HER video için yeni widget'lar
-        # (checkbox+thumbnail+label) oluşturuyor. Tk bunların layout'unu
-        # HEMEN değil, event loop boşa çıkınca ("idle" anında) hesaplıyor.
-        # _show_playlist_panel() hemen ardından pencereyi 10 adımda
-        # animasyonla büyütmeye başlayınca, Tk aynı anda hem onlarca yeni
-        # widget'ın yerleşimini hesaplamaya hem de her ~15ms'de bir yeni bir
-        # geometry()'yi işlemeye çalışıyor — ikisi çakışınca pencere
-        # "titreyip" hedefe tam ulaşamadan kalabiliyor (etiketlerin
-        # kırpılması bunun belirtisiydi). update_idletasks() burada Tk'yi
-        # ZORLA "yakalıyor" — tüm yeni widget'ların layout'u animasyon
-        # başlamadan ÖNCE tamamen hesaplanmış oluyor, animasyon sadece dış
-        # pencere boyutuyla uğraşıyor.
+        # FIX (window animation "glitching"): the loop above creates new widgets (checkbox
+        # + thumbnail + label) for EVERY video in the playlist. Tk computes their layout
+        # not immediately but when the event loop goes idle. When _show_playlist_panel()
+        # then starts growing the window in 10 animation steps right away, Tk tries to lay
+        # out dozens of new widgets and to process a new geometry() every ~15 ms at the
+        # same time; when the two collide the window can "jitter" and fail to reach its
+        # target size (clipped labels were a symptom). update_idletasks() forces Tk to
+        # catch up here - the layout of all new widgets is fully computed BEFORE the
+        # animation starts, so the animation only deals with the outer window size.
         self.update_idletasks()
         self._show_playlist_panel()
 
-        # Tekil video meta alanlarını playlist bağlamına uygun şekilde sıfırla
+        # Reset the single-video metadata fields to suit the playlist context
         self.title_label.configure(text=f"{t('title')}: {playlist.title}")
         for key in self.meta_labels:
             self.meta_labels[key].configure(text=f"{t(key)}: —")
         self.meta_labels["channel"].configure(text=f"{t('channel')}: {playlist.uploader}")
 
-        # Ana kapak: playlist analizinde downloader.py tarafından zaten
-        # fallback zinciriyle (playlist kapağı yoksa ilk video) çözülmüş halde geliyor.
+        # Main thumbnail: for playlist analysis, downloader.py has already resolved it
+        # through its fallback chain (the first video if the playlist has no cover).
         self._set_main_thumbnail(playlist.thumbnail_image)
 
         self.status_label.configure(text=t("analysis_done"))
@@ -1369,20 +1366,19 @@ class MediaDownloaderApp(*_APP_BASE_CLASSES):
         self.speed_label.configure(text=f"{t('speed')}: —")
         self.eta_label.configure(text=f"{t('remaining')}: —")
 
-        # Satır thumbnail'lerini UI'ı dondurmadan arka planda kademeli yükle
+        # Load the row thumbnails gradually in the background without freezing the UI
         self._load_playlist_thumbnails_async(playlist)
 
     def _load_playlist_thumbnails_async(self, playlist: PlaylistInfo) -> None:
-        """Playlist satırlarındaki 32x32 ikonları arka plan thread'inde tembel yükler.
+        """Lazily loads the 32x32 icons of the playlist rows in a background thread.
 
-        Her entry'nin thumbnail'i ayrı ayrı indirilip hazır oldukça UI'a
-        `self.after(0, ...)` ile işlenir; böylece uygulama donmaz, ikonlar
-        teker teker 'belirir gibi' güncellenir. Kullanıcı bu bitmeden yeni
-        bir analiz başlatırsa token karşılaştırmasıyla eski sonuçlar atlanır.
+        Each entry's thumbnail is downloaded separately and handed to the UI with `self.after(0,
+        ...)` as soon as it is ready; so the app doesn't freeze and the icons update one by one, as
+        if they were "appearing". If the user starts a new analysis before this finishes, stale
+        results are skipped by a token comparison.
 
-        Her istek arasına kısa bir bekleme (THUMBNAIL_FETCH_DELAY) konur;
-        büyük playlist'lerde platforma art arda çok hızlı istek atıp
-        rate-limit'e takılmayı önlemek için.
+        A short delay (THUMBNAIL_FETCH_DELAY) is inserted between requests, to avoid hitting the
+        platform with many rapid requests on large playlists and running into rate limits.
         """
         THUMBNAIL_FETCH_DELAY = 0.15  # saniye
 
@@ -1392,29 +1388,34 @@ class MediaDownloaderApp(*_APP_BASE_CLASSES):
         def worker() -> None:
             for entry in playlist.entries:
                 if token != self._playlist_load_token:
-                    return  # Kullanıcı yeni bir analiz başlattı, bu iş artık geçersiz
+                    return  # The user started a new analysis; this job is stale now
                 if not entry.thumbnail_url:
                     continue
 
                 image = load_thumbnail(entry.thumbnail_url)
                 if image is not None:
-                    # Belleği verimli kullanmak için önbelleğe TAM boyutlu görseli değil,
-                    # önizleme için yeterli küçük bir kopyayı koyuyoruz. Orijinal 'image'
-                    # bu fonksiyon dönünce referanssız kalır ve CPython'ın refcounting
-                    # GC'si tarafından hemen serbest bırakılır (ekstra gc.collect() çağrısı
-                    # gerekmiyor, hatta performansı gereksiz yere düşürür).
+                    # To use memory efficiently, cache a small copy that is
+                    # just big enough for the preview instead of the FULL-size
+                    # image. The original 'image' has no references left when
+                    # this function returns and is freed right away by
+                    # CPython's reference-counting GC (no extra gc.collect()
+                    # call is needed; it would even hurt performance
+                    # needlessly).
                     image.thumbnail((320, 180), Image.Resampling.LANCZOS)
                     self.after(0, lambda e=entry, img=image, tok=token: self._apply_entry_thumbnail(e, img, tok))
 
-                # Platforma art arda çok hızlı istek atmamak için kısa bir bekleme
+                # A short delay so we don't hit the platform with too many rapid
+                # requests
                 time.sleep(THUMBNAIL_FETCH_DELAY)
 
         threading.Thread(target=worker, daemon=True).start()
 
     def _apply_entry_thumbnail(self, entry, pil_image: Image.Image, token: int) -> None:
-        """Arka planda yüklenen bir entry thumbnail'ini ilgili satıra ve (gerekirse) ana panele işler."""
+        """Applies a thumbnail loaded in the background to its row and (if needed) to the main
+        panel.
+        """
         if token != self._playlist_load_token:
-            return  # Ana thread'e geçene kadar yeni bir analiz başlamış olabilir
+            return  # A new analysis may have started before we got back to the main thread
 
         self._entry_thumb_images[entry.index] = pil_image
 
@@ -1423,93 +1424,98 @@ class MediaDownloaderApp(*_APP_BASE_CLASSES):
             icon = pil_image.copy()
             icon.thumbnail((32, 32), Image.Resampling.LANCZOS)
             ctk_img = ctk.CTkImage(light_image=icon, dark_image=icon, size=(32, 32))
-            self._entry_thumb_refs[entry.index] = ctk_img  # referansı canlı tut (GC'ye karşı)
-            label.image = ctk_img  # ekstra pinning: widget kendi referansını da tutsun
+            self._entry_thumb_refs[entry.index] = ctk_img  # keep the reference alive (against GC)
+            label.image = ctk_img  # extra pinning: let the widget hold its own reference too
             label.configure(image=ctk_img, text="")
 
-        # Bu entry şu an sol panelde önizleniyorsa, büyük görüntüyü de güncelle
+        # If this entry is currently previewed in the left panel, update the large image
+        # too
         if self._selected_preview_index == entry.index:
             self._set_main_thumbnail(pil_image)
 
     def _on_entry_click(self, entry) -> None:
-        """Playlist satırına tıklanınca sol panelde SADECE o videoya ait bilgileri gösterir.
+        """When a playlist row is clicked, shows ONLY that video's info in the left panel.
 
-        extract_flat'ten gelen entry verisi (başlık, süre, thumbnail) anında
-        gösterilir; ardından arka planda o videonun tam metadatası (kanal,
-        izlenme, beğeni, yükleme tarihi vb.) çekilip hazır olunca panel
-        _update_video_info üzerinden gerçek verilerle güncellenir.
+        The entry data from extract_flat (title, duration, thumbnail) is shown immediately; then
+        the video's full metadata (channel, views, likes, upload date, etc.) is fetched in the
+        background and, when ready, the panel is updated with the real data through
+        _update_video_info.
 
-        KRİTİK: Bu fonksiyonun tamamı try/except ile sarılı. Örneğin gizli/
-        silinmiş bir video için entry.url boş/geçersiz gelirse veya beklenmedik
-        bir veri sorunu çıkarsa, hata burada durdurulup kullanıcıya net bir
-        mesaj gösteriliyor — aksi halde exception yarıda kesilen fonksiyonun
-        state'i tutarsız bırakması yüzünden bir sonraki tıklamanın da
-        çalışmaması gibi bir "kilitlenme" hissi yaratabiliyordu.
+        CRITICAL: this whole function is wrapped in try/except. For example, if entry.url comes
+        back empty/invalid for a hidden/deleted video, or some unexpected data problem occurs, the
+        error is stopped here and a clear message is shown to the user - otherwise an exception
+        cutting the function halfway could leave the state inconsistent, which could make the next
+        click not work either and create a feeling of the app being "locked up".
         """
         try:
             self._selected_preview_index = entry.index
             t = self.i18n.t
 
-            # 1) Anında gösterebileceğimiz asgari bilgi (ağ beklemeden)
+            # 1) The minimum information we can show immediately (without waiting for
+            # the network)
             self.title_label.configure(text=f"{t('title')}: {entry.title}")
             for key in self.meta_labels:
                 self.meta_labels[key].configure(text=f"{t(key)}: —")
             self.meta_labels["duration"].configure(
                 text=f"{t('duration')}: {format_duration_display(entry.duration) if entry.duration else '—'}"
             )
-            self.status_label.configure(text="Video detayları yükleniyor...")
+            self.status_label.configure(text=self.i18n.t("video_details_loading"))
 
             cached_image = self._entry_thumb_images.get(entry.index)
             if cached_image is not None:
                 self._set_main_thumbnail(cached_image)
             else:
-                # Henüz arka planda yüklenmedi; hazır olunca _apply_entry_thumbnail otomatik günceller.
-                self._set_main_thumbnail(None, placeholder_text="Yükleniyor...")
+                # Not loaded in the background yet; _apply_entry_thumbnail updates
+                # it automatically when it is ready.
+                self._set_main_thumbnail(None, placeholder_text=self.i18n.t("loading"))
 
-            # entry.url boşsa (örn. gizli/silinmiş video normalize edilemediyse)
-            # arka plana hiç göndermiyoruz; analyze_url zaten InvalidURLError
-            # fırlatacaktı, burada erkenden ve net bir mesajla kesiyoruz.
+            # If entry.url is empty (e.g. a hidden/deleted video couldn't be
+            # normalized) we don't send it to the background at all; analyze_url would
+            # raise InvalidURLError anyway, so we stop early here with a clear
+            # message.
             if not entry.url:
-                self.status_label.configure(text="Bu video için indirilebilir bir bağlantı bulunamadı.")
-                self._set_main_thumbnail(cached_image, placeholder_text="Önizleme yok")
+                self.status_label.configure(text=self.i18n.t("video_no_download_link"))
+                self._set_main_thumbnail(cached_image, placeholder_text=self.i18n.t("no_preview"))
                 return
 
-            # 2) Videoya özel tam metadata (kanal, izlenme, beğeni vb.) arka planda çekiliyor
+            # 2) The video's full metadata (channel, views, likes, etc.) is fetched in
+            # the background
             self._fetch_entry_details_async(entry)
         except Exception as exc:
-            # Ne olursa olsun fonksiyon burada güvenle sonlanıyor; state tutarsız
-            # kalmıyor, bir sonraki tıklama normal şekilde çalışmaya devam ediyor.
-            print(f"[ui] _on_entry_click hatası (entry={getattr(entry, 'title', '?')!r}): {exc!r}")
+            # Whatever happens, the function ends safely here; state isn't left
+            # inconsistent and the next click keeps working normally.
+            logger.error("_on_entry_click error (entry=%r): %r", getattr(entry, "title", "?"), exc, exc_info=True)
 
-            # Önce metin/duruma dair geri bildirimi veriyoruz — bu adım thumbnail
-            # işlemi her nasılsa başarısız olsa bile kullanıcıya mutlaka ulaşsın.
-            self.status_label.configure(text=f"Video önizlenemedi: {exc}")
+            # We give text/state feedback first - so it reaches the user even if the
+            # thumbnail step fails somehow.
+            self.status_label.configure(text=self.i18n.t("video_preview_failed", error=exc))
 
-            # Thumbnail temizliğini ayrı, kendi içinde sarılı bir adımda yapıyoruz:
-            # önce widget'ın kendi 'image' referansını (Python tarafında) doğrudan
-            # None'a çekiyoruz, SONRA gerçek (boş) bir CTkImage ile configure
-            # ediyoruz. Bu iki adımı ayırmak, olası bir TclError'ın status_label
-            # güncellemesini engellemesinin önüne geçiyor.
+            # Thumbnail cleanup is done in a separate, self-contained step: first set
+            # the widget's own 'image' reference (on the Python side) directly to
+            # None, THEN configure it with a real (empty) CTkImage. Separating these
+            # two steps prevents a possible TclError from blocking the status_label
+            # update.
             try:
                 self.thumbnail_label.image = None
                 empty = self._get_empty_thumbnail()
-                self.thumbnail_label.configure(image=empty, text="Önizleme yok")
+                self.thumbnail_label.configure(image=empty, text=self.i18n.t("no_preview"))
                 self.thumbnail_label.image = empty
                 self._thumbnail_ref = empty
             except Exception as thumb_exc:
-                # Thumbnail sıfırlama bile başarısız olursa yutuyoruz — en azından
-                # status_label zaten güncellendi, kullanıcı boşlukta kalmıyor.
-                print(f"[ui] Thumbnail reset hatası (yutuldu): {thumb_exc!r}")
+                # If even resetting the thumbnail fails we swallow the error - the
+                # status_label has already been updated, so the user isn't left
+                # with nothing.
+                logger.warning("Thumbnail reset error (swallowed): %r", thumb_exc)
 
     def _fetch_entry_details_async(self, entry) -> None:
-        """Tıklanan playlist entry'sinin tam VideoInfo detayını arka planda çeker."""
+        """Fetches the full VideoInfo of the clicked playlist entry in the background."""
         self._entry_detail_token += 1
         request_token = self._entry_detail_token
 
         def worker() -> None:
             try:
-                # KRİTİK DÜZELTME: bkz. _on_analyze'daki aynı düzeltme — bu
-                # çağrı da cookie_source/cookie_file_path'i hiç geçirmiyordu.
+                # CRITICAL FIX: same as the fix in _on_analyze - this call also
+                # wasn't passing cookie_source/cookie_file_path.
                 provider = ProviderRegistry.resolve(
                     entry.url,
                     cookie_source=self.settings.cookie_source,
@@ -1517,25 +1523,26 @@ class MediaDownloaderApp(*_APP_BASE_CLASSES):
                 )
                 video_info = provider.get_info(entry.url)
             except Exception as exc:
-                # Sessizce yutmak yerine hatayı logluyoruz — böylece uygulamanın
-                # nerede tıkandığını (hangi URL, hangi hata) konsoldan görebiliriz.
-                print(f"[ui] Video detayı çekilemedi (url={entry.url!r}): {exc!r}")
-                # None döndürüp ayrı bir "hata" kod yolu işletmek yerine, hatayı
-                # VideoInfo.error alanında işaretliyoruz — böylece _update_video_info
-                # tek, tutarlı bir render yolundan geçiyor ve provider.get_info'yu
-                # tekrar tekrar çağırma/farklı state'ler icat etme ihtiyacı kalmıyor.
+                # Instead of swallowing the error silently we log it - so we can
+                # see where the app got stuck (which entry, which error).
+                logger.error("Could not fetch video details (entry=%r): %r", entry.title, exc, exc_info=True)
+                # Instead of returning None and running a separate "error" code
+                # path, we mark the error in the VideoInfo.error field - so
+                # _update_video_info goes through a single, consistent render path
+                # and there is no need to call provider.get_info again and again
+                # or to invent different states.
                 video_info = VideoInfo(
                     title=entry.title,
                     duration=entry.duration or 0,
                     thumbnail_url=entry.thumbnail_url,
-                    platform="Bilinmeyen",
+                    platform=self.i18n.t("history_unknown_platform"),
                     upload_date_raw="",
                     channel="—",
                     view_count=None,
                     like_count=None,
                     dislike_count=None,
                     thumbnail_image=None,
-                    error=str(exc),
+                    error=self.i18n.exception_message(exc),
                 )
 
             self.after(0, lambda: self._apply_entry_details(entry, video_info, request_token))
@@ -1548,42 +1555,45 @@ class MediaDownloaderApp(*_APP_BASE_CLASSES):
         video_info: Optional[VideoInfo],
         request_token: int,
     ) -> None:
-        """Arka planda çekilen tam video detayını sol panele işler (stale-guard'lı)."""
+        """Applies the full video details fetched in the background to the left panel (with a stale
+        guard).
+        """
         if request_token != self._entry_detail_token:
-            return  # Kullanıcı bu sırada başka bir videoya tıkladı, bu sonuç artık geçersiz
+            return  # The user clicked another video in the meantime; this result is stale now
         if self._selected_preview_index != entry.index:
-            return  # Ekstra güvenlik: önizleme başka bir entry'ye kaymış olabilir
+            return  # Extra safety: the preview may have moved to another entry
 
         if video_info is None:
-            # Normalde artık buraya düşülmemeli (worker her zaman bir VideoInfo
-            # döndürüyor, hata durumunda bile) — yine de ekstra bir güvenlik ağı.
-            self.status_label.configure(text="Detaylar yüklenemedi.")
+            # Normally we should no longer end up here (the worker always returns a
+            # VideoInfo, even on error) - this is just an extra safety net.
+            self.status_label.configure(text=self.i18n.t("video_details_failed"))
             return
 
-        # Hata durumunda bile satırın zaten yüklenmiş küçük thumbnail'i varsa
-        # (kullanıcı bunu playlist listesinde görmüştü), onu büyük panelde de
-        # göstermeye devam edelim — boş bir kutu yerine tanıdık bir görsel.
+        # Even on error, if the row already has a loaded small thumbnail (the user saw it
+        # in the playlist list), keep showing it in the large panel too - a familiar image
+        # instead of an empty box.
         if video_info.error and video_info.thumbnail_image is None:
             cached_image = self._entry_thumb_images.get(entry.index)
             if cached_image is not None:
                 video_info.thumbnail_image = cached_image
 
         try:
-            # _update_video_info tüm meta alanlarını (kanal, izlenme, beğeni, tarih,
-            # thumbnail) bu videoya özel gerçek verilerle dolduruyor — playlist
-            # paneli/seçimleri etkilenmiyor. info.error doluysa status_label'ı
-            # otomatik olarak "Video kullanılamıyor: ..." şeklinde gösteriyor.
+            # _update_video_info fills all metadata fields (channel, views, likes,
+            # date, thumbnail) with this video's real data - the playlist
+            # panel/selections aren't affected. If info.error is set, it automatically
+            # shows "Video unavailable: ..." in the status_label.
             self._update_video_info(video_info)
         except Exception as exc:
-            # KRİTİK: Bu try/except olmadan burada patlayan bir hata (örn. bozuk
-            # unicode başlığın Tkinter'da render edilememesi) status_label'ı
-            # sonsuza dek "Yükleniyor..." durumunda bırakıyordu. Artık her
-            # durumda kullanıcıya bir sonuç (başarı ya da net bir hata) gösteriliyor.
-            print(f"[ui] _update_video_info render hatası (entry={entry.title!r}): {exc!r}")
-            self.status_label.configure(text=f"Detaylar yüklenemedi (render hatası: {exc})")
+            # CRITICAL: without this try/except, an error raised here (e.g. a broken
+            # unicode title that Tkinter can't render) would leave the status_label
+            # stuck on "Loading..." forever. Now the user always sees a result
+            # (success or a clear error).
+            logger.error("_update_video_info render error (entry=%r): %r", entry.title, exc, exc_info=True)
+            self.status_label.configure(text=self.i18n.t("video_details_render_failed", error=exc))
 
     def _handle_analysis_result(self, result) -> None:
-        """provider.get_info() sonucunun tipine göre (VideoInfo/PlaylistInfo) akışı ayırır."""
+        """Splits the flow by the type of the provider.get_info() result (VideoInfo/PlaylistInfo).
+        """
         if isinstance(result, PlaylistInfo):
             self._update_playlist_info(result)
         else:
@@ -1591,7 +1601,7 @@ class MediaDownloaderApp(*_APP_BASE_CLASSES):
             self._selected_indices = set()
             self._entry_vars = {}
             self._selected_preview_index = None
-            # Bekleyen playlist thumbnail/detay işlerini geçersiz kıl (stale-guard)
+            # Invalidate pending playlist thumbnail/detail jobs (stale guard)
             self._playlist_load_token += 1
             self._entry_detail_token += 1
             self._hide_playlist_panel()
@@ -1607,19 +1617,18 @@ class MediaDownloaderApp(*_APP_BASE_CLASSES):
         self.status_label.configure(text=self.i18n.t("analyzing"))
 
         def task():
-            # URL'nin platformuna uygun Provider'ı çözüp (bkz. providers.py)
-            # analizi onun üzerinden yapıyoruz — böylece extractor_args gibi
-            # platforma özel ayarlar artık indirmede olduğu gibi ANALİZ
-            # aşamasında da devreye giriyor (TikTok/Twitter için tutarlılık).
+            # Resolve the Provider that matches the URL's platform (see providers.py)
+            # and run the analysis through it - so platform-specific settings such as
+            # extractor_args apply at the ANALYSIS stage just as they do at download
+            # time (consistency for TikTok/Twitter).
             #
-            # KRİTİK DÜZELTME (bkz. konuşma geçmişi — 'auto'ya sessizce düşme
-            # bug'ı): Bu çağrı cookie_source/cookie_file_path'i HİÇ
-            # GEÇİRMİYORDU, bu yüzden ProviderRegistry.resolve()'un varsayılanı
-            # olan "auto"ya düşüyordu — kullanıcı Ayarlar'da "Manuel
-            # cookies.txt" seçmiş olsa BİLE, ANALİZ aşaması hep "auto" ile
-            # (tarayıcı çerezi deneyerek, DPAPI'ye çarparak) çalışıyordu. Bu,
-            # tam olarak "İndir" butonuna hiç basılmadan Instagram'ın "empty
-            # media response" ile patlamasının kök sebebiydi.
+            # CRITICAL FIX (the "silently falls back to auto" bug): this call did NOT
+            # pass cookie_source/cookie_file_path AT ALL, so it fell back to the
+            # default "auto" of ProviderRegistry.resolve() - even if the user chose
+            # "Manual cookies.txt" in Settings, the ANALYSIS stage always ran with
+            # "auto" (trying browser cookies and hitting DPAPI). This was exactly the
+            # root cause of Instagram failing with "empty media response" before the
+            # Download button was ever pressed.
             provider = ProviderRegistry.resolve(
                 url,
                 cookie_source=self.settings.cookie_source,
@@ -1637,14 +1646,13 @@ class MediaDownloaderApp(*_APP_BASE_CLASSES):
         self.eta_label.configure(text=f"{t('remaining')}: {progress.eta}")
 
     def _on_download(self) -> None:
-        # BUSY-LOCK (çift-tıklama koruması): _set_busy zaten analyze_btn/
-        # download_btn/folder_btn'i birlikte disable eden mevcut mekanizma —
-        # burada da aynısını kullanıyoruz ki hızlı art arda tıklamada aynı
-        # görev iki kez kuyruğa girmesin (bkz. konuşma: "yetim indirme görevi"
-        # riski — ikinci tıklama _single_task_id'yi üzerine yazıp ilkini UI'dan
-        # sessizce düşürüyordu). _set_busy(False) çağrısı, görev tamamlanınca/
-        # hata alınca _handle_single_task_update ve _finish_playlist_batch
-        # içinde yapılıyor.
+        # BUSY-LOCK (double-click protection): the existing mechanism that disables
+        # analyze_btn/download_btn/folder_btn together is used here too, so that rapid
+        # repeated clicks can't queue the same task twice (the risk of an "orphaned
+        # download task": a second click overwrote _single_task_id and silently dropped
+        # the first task from the UI). _set_busy(False) is called in
+        # _handle_single_task_update and _finish_playlist_batch when the task completes or
+        # fails.
         if self._is_busy:
             return
 
@@ -1677,10 +1685,6 @@ class MediaDownloaderApp(*_APP_BASE_CLASSES):
         video_platform = self._video_info.platform if self._video_info else ""
         video_thumbnail_url = self._video_info.thumbnail_url if self._video_info else None
 
-        # KRİTİK TEŞHİS (bkz. konuşma geçmişi): DownloadTask'a giden
-        # cookie_source/cookie_file_path'in TAM OLARAK bu anda self.settings'te
-        # ne olduğunu gösteriyoruz — zincirin ui.py ucundaki son kontrol noktası.
-
         task = DownloadTask(
             url=url,
             media_format=media_format,
@@ -1701,7 +1705,8 @@ class MediaDownloaderApp(*_APP_BASE_CLASSES):
             speed_limit_kbps=getattr(self.settings, "speed_limit_kbps", 0),
         )
 
-        # Bu tek görevi playlist batch state'inden ayrı, tekil bir indirme olarak takip ediyoruz.
+        # We track this single task as a standalone download, separate from the playlist
+        # batch state.
         self._playlist_batch = None
         self._single_task_id = task.task_id
 
@@ -1712,16 +1717,15 @@ class MediaDownloaderApp(*_APP_BASE_CLASSES):
         self._task_queue_manager.enqueue(task)
 
     def _on_download_playlist(self) -> None:
-        """Seçili playlist videolarının tümünü kuyruğa ekler.
+        """Adds all selected playlist videos to the queue.
 
-        İndirmelerin kendisi artık burada senkron/thread bazlı değil;
-        TaskQueueManager'ın worker havuzu bu görevleri (ayarlardaki
-        concurrent_downloads sayısı kadar paralel) arka planda işliyor.
-        İlerleme/tamamlanma bildirimleri _on_task_update -> _handle_playlist_task_update
-        üzerinden geliyor.
+        The downloads themselves are no longer synchronous/thread-based here; the
+        TaskQueueManager's worker pool processes these tasks in the background (as many in parallel
+        as the concurrent_downloads setting). Progress/completion notifications arrive through
+        _on_task_update -> _handle_playlist_task_update.
         """
         if not self._selected_indices:
-            self._show_error(self.i18n.t("missing_url"), "En az bir video seçmelisiniz.")
+            self._show_error(self.i18n.t("missing_url"), self.i18n.t("select_at_least_one_video"))
             return
 
         playlist = self._playlist_info
@@ -1745,44 +1749,38 @@ class MediaDownloaderApp(*_APP_BASE_CLASSES):
         self.speed_label.configure(text=f"{t('speed')}: -")
         self.eta_label.configure(text=f"{t('remaining')}: -")
 
-        # Tekil indirme state'iyle çakışmasın diye ayrı tutuyoruz.
+        # Kept separate so it doesn't collide with the single-download state.
         self._single_task_id = None
         self._playlist_batch = {
             "total": len(selected_entries),
             "task_ids": set(),
             "completed": 0,
-            "failed": [],  # (display_title, error_message) çiftleri
+            "failed": [],  # (display_title, error_message) pairs
             "cancelled": 0,
-            "label": "Playlist",  # bkz. _on_batch_urls_submitted — aynı mekanizma "Toplu indirme" etiketiyle de kullanılıyor
-            "finished_notified": False,  # _finish_playlist_batch'in yalnızca 1 kez tetiklenmesini garanti eder
-            # KRİTİK DÜZELTME (overcounting): task_queue.py'deki _notify(), aynı
-            # DownloadTask objesini (kopyalamadan) closure'a geçiriyor. Worker
-            # thread RUNNING -> COMPLETED geçişini hızlı yaptığında, ana thread'e
-            # sırayla düşen iki callback (biri stale RUNNING, biri gerçek
-            # COMPLETED) task.status'u AYNI ANDA "COMPLETED" olarak okuyabiliyor.
-            # Bu da tek bir task için sayacın iki kez artmasına (4/3 gibi) yol
-            # açıyordu. processed_ids, task_id bazında tekilleştirme yaparak her
-            # task'ın completed/failed sayaçlarına EN FAZLA BİR KEZ katkı
-            # yapmasını garanti ediyor.
+            "label": self.i18n.t("batch_label_playlist"),  # see _on_batch_urls_submitted - the same mechanism is also used with the "Bulk download" label
+            "finished_notified": False,  # guarantees _finish_playlist_batch fires only once
+            # CRITICAL FIX (overcounting): task_queue.py's _notify() passes the SAME
+            # DownloadTask object (without copying) into the closure. When the worker
+            # thread goes RUNNING -> COMPLETED quickly, the two callbacks queued to
+            # the main thread in order (one stale RUNNING, one real COMPLETED) can
+            # both read task.status as "COMPLETED" at the same time. That made the
+            # counter increase twice for a single task (like 4/3). processed_ids
+            # de-duplicates by task_id, guaranteeing that each task contributes to the
+            # completed/failed counters AT MOST ONCE.
             "processed_ids": set(),
         }
 
         batch = self._playlist_batch
-        # Dashboard state'ini bu batch için sıfırlıyoruz.
+        # We reset the dashboard state for this batch.
         self._playlist_row_data = {}
         self._playlist_row_widgets = {}
         self._dirty_row_ids = set()
 
-        # KRİTİK TEŞHİS (bkz. konuşma geçmişi): bkz. _on_download'daki aynı log.
-
         for entry in selected_entries:
-            # NOT (dürüst varsayım): downloader.py'yi görmediğim için
-            # PlaylistInfo'nun bir .platform alanı olup olmadığını bilmiyorum
-            # (playlist entry'lerinde .platform kullanan bir örnek bulamadım,
-            # sadece .thumbnail_url için var). getattr(..., "") ile güvenli
-            # okuyoruz — alan yoksa AttributeError patlamak yerine sessizce
-            # boş kalır, HistoryDialog bunu "Bilinmeyen" olarak gösterir.
-            # downloader.py'yi paylaşırsan gerçek alan adına göre düzeltirim.
+            # PlaylistInfo has no .platform field, so this stays empty for playlists;
+            # getattr(..., "") keeps it safe if a field is added later.
+            # _record_history falls back to an "Unknown" label for tasks without a
+            # platform.
             playlist_platform = getattr(self._playlist_info, "platform", "")
 
             task = DownloadTask(
@@ -1805,10 +1803,10 @@ class MediaDownloaderApp(*_APP_BASE_CLASSES):
                 speed_limit_kbps=getattr(self.settings, "speed_limit_kbps", 0),
             )
             batch["task_ids"].add(task.task_id)
-            # NOT: Burada henüz WIDGET oluşturmuyoruz — sadece hafif bir veri
-            # kaydı. Gerçek satır widget'ı, o task ilk güncellemesini
-            # aldığında (worker onu işlemeye başladığında) _sync_dashboard_rows
-            # içinde LAZY olarak yaratılacak. Bkz. o metodun docstring'i.
+            # NOTE: we don't create a WIDGET here yet - only a lightweight data
+            # record. The actual row widget is created LAZILY in _sync_dashboard_rows
+            # when the task receives its first update (when a worker starts processing
+            # it). See that method's docstring.
             self._playlist_row_data[task.task_id] = {
                 "title": entry.title,
                 "status": self.i18n.t("dashboard_pending"),
@@ -1816,49 +1814,48 @@ class MediaDownloaderApp(*_APP_BASE_CLASSES):
             }
             self._task_queue_manager.enqueue(task)
 
-        # KRİTİK (görsel kalabalık): Playlist modunda eski tek satırlık
-        # status_label + ana progress_bar (speed/eta dahil, hepsi
-        # progress_frame içinde) artık gereksiz — her videonun kendi durumu
-        # Dashboard'ta zaten görünüyor. grid_remove() ile TAMAMEN gizliyoruz
-        # (satır 5 boşalınca Dashboard yukarı kayıyor, boşluk kalmıyor).
-        # Batch bitince (_finish_playlist_batch) tekrar gösteriliyor.
+        # CRITICAL (visual clutter): in playlist mode the old single-line status_label +
+        # main progress_bar (including speed/eta, all inside progress_frame) are no longer
+        # needed - each video's own status is already visible in the Dashboard. We hide
+        # them COMPLETELY with grid_remove() (when row 5 becomes empty the Dashboard moves
+        # up, leaving no gap). They are shown again when the batch finishes
+        # (_finish_playlist_batch).
         self.progress_frame.grid_remove()
 
         self.dashboard_frame.grid()
-        # Genişliği DEĞİŞTİRMİYORUZ (playlist paneli açıksa 1180, değilse 820
-        # olarak kalsın) — sadece yükseklik Dashboard'a yer açacak şekilde büyüsün.
+        # We DON'T change the width (it stays 1180 if the playlist panel is open, 820
+        # otherwise) - only the height grows to make room for the Dashboard.
         current_width, _ = self._current_geometry_wh()
         dashboard_height = int(self._dashboard_geometry.split("x")[1])
         self._smooth_resize(current_width, dashboard_height)
         self._start_dashboard_sync()
 
     def _record_history(self, task: DownloadTask) -> None:
-        """Başarıyla tamamlanmış bir görevi İndirme Geçmişi'ne (history.json) kaydeder.
+        """Records a successfully completed task in the Download History (history.json).
 
-        Hem _handle_single_task_update hem _handle_playlist_task_update'in
-        COMPLETED dalından çağrılıyor — task_id tekilleştirmesi zaten o iki
-        yerde yapıldığından (bkz. _notified_task_ids / processed_ids), burada
-        ekstra bir guard'a gerek yok: bu fonksiyon her task_id için en fazla
-        bir kez çağrılacağı garanti edilmiş bir noktadan tetikleniyor.
+        Called from the COMPLETED branch of both _handle_single_task_update and
+        _handle_playlist_task_update - since task_id de-duplication is already done in those two
+        places (see _notified_task_ids / processed_ids), no extra guard is needed here: this
+        function is triggered from a point that is guaranteed to run at most once per task_id.
         """
         if not task.result_path:
-            return  # COMPLETED ama result_path yoksa (beklenmedik durum) kayıt atlanır
+            return  # COMPLETED but no result_path (unexpected) - skip recording
         try:
             self._history_manager.add_entry(
                 HistoryEntry(
                     title=task.display_title or task.url,
-                    platform=task.platform or "Bilinmeyen",
+                    platform=task.platform or self.i18n.t("history_unknown_platform"),
                     file_path=str(task.result_path),
                     thumbnail_url=task.thumbnail_url,
                 )
             )
         except OSError as exc:
-            # history.json'a yazılamaması indirmenin kendisini geçersiz kılmamalı —
-            # sadece logluyoruz, kullanıcıya ayrı bir hata popup'ı göstermiyoruz.
-            print(f"[ui] İndirme geçmişi kaydedilemedi (task={task.task_id}): {exc!r}")
+            # Failing to write history.json must not invalidate the download itself -
+            # we only log it and don't show the user a separate error popup.
+            logger.error("Could not save download history (task=%s): %r", task.task_id, exc, exc_info=True)
 
     def _handle_single_task_update(self, task: DownloadTask) -> None:
-        """Tekil (playlist dışı) bir DownloadTask'ın durum güncellemesini işler."""
+        """Handles the status update of a single (non-playlist) DownloadTask."""
         t = self.i18n.t
 
         if task.status == TaskStatus.RUNNING:
@@ -1886,7 +1883,7 @@ class MediaDownloaderApp(*_APP_BASE_CLASSES):
 
         if task.status == TaskStatus.COMPLETED:
             if task.task_id in self._notified_task_ids:
-                return  # KESİN KİLİT: bu görev için bildirim zaten gösterildi
+                return  # HARD LOCK: the notification for this task was already shown
             self._notified_task_ids.add(task.task_id)
             self._record_history(task)
             if self.settings.sound_notifications:
@@ -1895,20 +1892,19 @@ class MediaDownloaderApp(*_APP_BASE_CLASSES):
             self._update_progress(
                 ProgressInfo(percent=100.0, speed="—", eta="00:00", status=t("completed"))
             )
-            # SIRALAMA DÜZELTMESİ (bkz. konuşma — "klasör popup'tan önce öne
-            # fırlıyor"): messagebox.showinfo() ZATEN bloklayan bir çağrı —
-            # kullanıcı 'Tamam'a basana kadar bir sonraki satır çalışmaz. Bu
-            # yüzden ayrı bir buton-callback'ine gerek yok: popup'ı ÖNCE
-            # gösterip klasör açmayı ondan SONRAYA almak, "önce popup, Tamam'a
-            # basınca klasör" davranışını doğrudan garanti ediyor.
-            # DÜZELTME (bkz. konuşma — "özel ses ile Windows'un varsayılan
-            # success sesi aynı anda çalıyor"): self.bell() burada AYRI bir
-            # ses mekanizmasıydı (sound_notifications sistemi eklenmeden
-            # önce konulmuştu) — notify_on_complete VE sound_notifications
-            # ikisi de varsayılan açık olduğu için, sound_notifier'ın çaldığı
-            # (özel/seçilen) sesle ÜST ÜSTE biniyordu. Artık ses TAMAMEN
-            # sound_notifications'ın sorumluluğunda; notify_on_complete
-            # SADECE popup'ı kontrol ediyor.
+            # ORDERING FIX ("the folder jumps in front of the popup"):
+            # messagebox.showinfo() is ALREADY a blocking call - the next line doesn't
+            # run until the user presses 'OK'. So no separate button callback is
+            # needed: showing the popup FIRST and opening the folder AFTER it directly
+            # guarantees the "popup first, folder after OK" behavior.
+            #
+            # FIX ("the custom sound and Windows' default success sound play at the
+            # same time"): self.bell() used to be a SEPARATE sound mechanism here
+            # (added before the sound_notifications system existed) - since
+            # notify_on_complete AND sound_notifications are both on by default, it
+            # overlapped with the (custom/selected) sound played by sound_notifier.
+            # Sound is now ENTIRELY the responsibility of sound_notifications;
+            # notify_on_complete ONLY controls the popup.
             if self.settings.notify_on_complete:
                 self._show_success(t("download_complete"), t("file_saved", path=task.result_path))
             if self.settings.open_folder_after_download and task.result_path:
@@ -1918,32 +1914,32 @@ class MediaDownloaderApp(*_APP_BASE_CLASSES):
             self._set_busy(False)
         elif task.status == TaskStatus.FAILED:
             if task.task_id in self._notified_task_ids:
-                return  # KESİN KİLİT: aynı mantık, hata bildirimi için de geçerli
+                return  # HARD LOCK: the same logic applies to the error notification
             self._notified_task_ids.add(task.task_id)
             if self.settings.sound_notifications:
                 sound_notifier.play_error(self.settings.error_sound_path, self.settings.error_sound_volume)
 
-            self.status_label.configure(text=f"İndirme başarısız: {task.error}")
-            self._show_error(t("download_error"), f"{task.display_title or task.url}\n\n{task.error}")
+            error_text = self.i18n.error_message(task.error_key, task.error_params, task.error or "")
+            self.status_label.configure(text=t("download_failed_status", error=error_text))
+            self._show_error(t("download_error"), f"{task.display_title or task.url}\n\n{error_text}")
             self._single_control_frame.grid_remove()
             self._single_task_id = None
             self._set_busy(False)
 
     def _handle_playlist_task_update(self, task: DownloadTask) -> None:
-        """Playlist batch'ine ait bir DownloadTask'ın durum güncellemesini işler.
+        """Handles the status update of a DownloadTask that belongs to a playlist batch.
 
-        NOT: Birden fazla video paralel indiği için tek bir progress_bar'ın
-        tam hassasiyetle her videoyu ayrı ayrı yansıtması mümkün değil; bu
-        yüzden progress_bar'ı "tamamlanan görev oranı + en son güncellenen
-        görevin kendi yüzdesi" şeklinde yaklaşık gösteriyoruz. Hız/kalan süre
-        etiketleri de en son ilerleme bildirimini yapan göreve ait olur.
+        NOTE: since several videos download in parallel, a single progress_bar can't reflect each
+        video separately with full precision; so we show it approximately as "ratio of completed
+        tasks + the percentage of the most recently updated task". The speed/ETA labels also belong
+        to the task that reported progress last.
         """
         if not self._playlist_batch:
             return
         batch = self._playlist_batch
 
-        # Dashboard satırı için veri güncellemesi — widget'a dokunmuyor,
-        # bkz. _update_dashboard_row / _sync_dashboard_rows docstring'leri.
+        # Data update for the dashboard row - doesn't touch the widget; see the
+        # _update_dashboard_row / _sync_dashboard_rows docstrings.
         self._update_dashboard_row(task)
 
         t = self.i18n.t
@@ -1956,64 +1952,63 @@ class MediaDownloaderApp(*_APP_BASE_CLASSES):
                 self.progress_bar.set(min(max(fraction, 0.0), 1.0))
                 self.speed_label.configure(text=f"{t('speed')}: {task.progress.speed}")
                 self.eta_label.configure(text=f"{t('remaining')}: {task.progress.eta}")
-            # KRİTİK DÜZELTME (flickering): status_label'a ASLA task.display_title
-            # (video adı) yazmıyoruz — sadece sabit, genel bir metin. Ayrıca aynı
-            # metni tekrar tekrar configure() etmek bile (içerik değişmese dahi)
-            # Tk'de görsel bir titremeye yol açabiliyor; bu yüzden metni SADECE
-            # gerçekten değiştiyse güncelliyoruz (_set_status_label_if_changed).
+            # CRITICAL FIX (flickering): we NEVER write task.display_title (the video
+            # name) into the status_label - only a fixed, generic text. Also, calling
+            # configure() repeatedly with the same text (even if the content doesn't
+            # change) can cause visual flicker in Tk; so we update the text ONLY if it
+            # actually changed (_set_status_label_if_changed).
             self._set_status_label_if_changed(
-                f"{batch.get('label', 'Playlist')} indiriliyor... ({finished}/{total} tamamlandı)"
+                self._batch_progress_text(batch, finished, total)
             )
             return
 
         if task.status not in (TaskStatus.COMPLETED, TaskStatus.FAILED, TaskStatus.CANCELLED):
-            return  # PENDING/PAUSED — sayaç için henüz bir işlem yok
+            return  # PENDING/PAUSED - nothing to do for the counter yet
 
-        # KRİTİK DÜZELTME (overcounting): Aynı task_id için COMPLETED/FAILED
-        # zaten işlendiyse (bkz. _playlist_batch başlatma kısmındaki NOT —
-        # stale RUNNING callback'inin task.status'u sonradan mutasyona uğramış
-        # olarak okuması), bu bildirimi tamamen yok sayıyoruz. Böylece her
-        # video sayaca EN FAZLA BİR KEZ katkı yapıyor.
+        # CRITICAL FIX (overcounting): if COMPLETED/FAILED was already processed for this
+        # task_id (see the NOTE where _playlist_batch is initialized - a stale RUNNING
+        # callback reading task.status after it was mutated), we ignore this notification
+        # entirely. That way each video contributes to the counter AT MOST ONCE.
         if task.task_id in batch["processed_ids"]:
             return
         batch["processed_ids"].add(task.task_id)
 
         if task.status == TaskStatus.COMPLETED:
-            # min(): processed_ids tekilleştirmesi zaten garanti ediyor ama
-            # görünen sayacın total'i ASLA aşmaması için ek bir güvenlik ağı.
+            # min(): the processed_ids de-duplication already guarantees this, but it
+            # is an extra safety net so the displayed counter NEVER exceeds total.
             batch["completed"] = min(batch["completed"] + 1, total)
             self._record_history(task)
         elif task.status == TaskStatus.CANCELLED:
             batch["cancelled"] = batch.get("cancelled", 0) + 1
         else:  # TaskStatus.FAILED
-            batch["failed"].append((task.display_title, task.error))
+            batch["failed"].append(
+                (task.display_title, self.i18n.error_message(task.error_key, task.error_params, task.error or ""))
+            )
 
         finished = min(batch["completed"] + len(batch["failed"]) + batch.get("cancelled", 0), total)
         self.progress_bar.set(finished / total if total else 1.0)
-        # force=True: bu bir "video bitti" milestone'u — RUNNING tiklerinin
-        # aksine seyrek ve önemli bir olay, throttle'a takılıp ekranda hiç
-        # görünmeden atlanmamalı.
+        # force=True: this is a "video finished" milestone - unlike RUNNING ticks it is a
+        # rare and important event, so it must not be throttled and skipped without ever
+        # showing on screen.
         self._set_status_label_if_changed(
-            f"{batch.get('label', 'Playlist')} indiriliyor... ({finished}/{total} tamamlandı)", force=True
+            self._batch_progress_text(batch, finished, total), force=True
         )
 
-        # KRİTİK DÜZELTME (çifte özet mesajı / race condition): finished >= total
-        # şartı doğru olsa bile, _finish_playlist_batch'i SADECE bir kez tetiklemek
-        # istiyoruz. Örn. messagebox modal iken Tkinter'ın event loop'u başka
-        # after() callback'lerini işlemeye devam edebiliyor; bu da nadiren aynı
-        # "bitiş" durumunun ikinci bir kez işlenmesine yol açabiliyordu.
-        # finished_notified flag'i bunu kesin olarak engelliyor.
+        # CRITICAL FIX (double summary message / race condition): even when finished >=
+        # total is true, we want to trigger _finish_playlist_batch ONLY once. E.g. while a
+        # messagebox is modal, Tkinter's event loop can keep processing other after()
+        # callbacks; this could rarely cause the same "finished" state to be processed a
+        # second time. The finished_notified flag prevents that reliably.
         if finished >= total and not batch.get("finished_notified"):
             batch["finished_notified"] = True
             self._finish_playlist_batch(batch)
 
     def _apply_background_image(self, path: str) -> None:
-        """Ayarlardan gelen bir arka plan resmi yolunu yükler (ya da temizler).
+        """Loads a background image path coming from Settings (or clears it).
 
-        `path` boşsa arka plan kaldırılır (varsayılan pencere rengine döner).
-        Yükleme başarısız olursa (dosya silinmiş/bozuk/erişilemez) sessizce
-        arka planı temizliyoruz — bir wallpaper dosyası uygulamayı asla
-        çökertmemeli, en kötü ihtimalle resimsiz kalır.
+        If `path` is empty the background is removed (back to the default window color). If loading
+        fails (file deleted/corrupt/inaccessible) we silently clear the background - a wallpaper
+        file must never crash the app; at worst it stays without an image.
         """
         if not path:
             self._background_image_source = None
@@ -2032,14 +2027,12 @@ class MediaDownloaderApp(*_APP_BASE_CLASSES):
         self._render_background_image_for_size(self.winfo_width(), self.winfo_height())
 
     def _on_window_configure(self, event) -> None:
-        """Pencere boyutu her değiştiğinde (sürükleyerek resize dahil) tetiklenir.
+        """Fires every time the window size changes (including drag-resizing).
 
-        KRİTİK (performans): <Configure>, bir resize sürüklemesi sırasında
-        saniyede onlarca kez ateşlenebiliyor; her seferinde PIL ile yeniden
-        boyutlandırma yapmak UI'ı kilitleyebilir. Dashboard senkronizasyonunda
-        kullandığımız aynı "debounce" desenini uyguluyoruz: her olayda bekleyen
-        bir job varsa iptal edip yeniden planlıyoruz — gerçek yeniden
-        boyutlandırma, sürükleme durduktan ~150ms sonra SADECE BİR KEZ çalışır.
+        CRITICAL (performance): <Configure> can fire dozens of times per second while dragging a
+        resize; resizing with PIL every time could freeze the UI. We apply the same "debounce"
+        pattern used in dashboard synchronization: if a job is pending on each event we cancel it
+        and reschedule - the actual resize runs ONLY ONCE, ~150 ms after the dragging stops.
         """
         if event.widget is not self or not self._background_image_source:
             return
@@ -2062,7 +2055,7 @@ class MediaDownloaderApp(*_APP_BASE_CLASSES):
         self.background_label.configure(image=self._background_ctk_image)
 
     def _current_geometry_wh(self) -> tuple[int, int]:
-        """self.geometry()'nin döndürdüğü 'WxH+X+Y' formatından genişlik/yükseklik okur."""
+        """Reads width/height from the 'WxH+X+Y' format returned by self.geometry()."""
         size_part = self.geometry().split("+")[0]
         width_str, height_str = size_part.split("x")
         return int(width_str), int(height_str)
@@ -2075,21 +2068,19 @@ class MediaDownloaderApp(*_APP_BASE_CLASSES):
         delay: int = 20,
         on_complete: Optional[Callable[[], None]] = None,
     ) -> None:
-        """Pencereyi ANİDEN değil, `steps` adımda kademeli olarak hedef boyuta taşır.
+        """Moves the window to the target size gradually in `steps` steps instead of ABRUPTLY.
 
-        Genişlik VE yükseklik birlikte, doğrusal interpolasyonla animasyonlanıyor.
-        ARTIK TÜM boyut değişimleri (playlist analiz panelinin açılışı/kapanışı
-        `_show_playlist_panel`/`_hide_playlist_panel` VE indirme Dashboard'unun
-        açılışı/kapanışı `_on_download_playlist`/`_finish_playlist_batch`) bu
-        fonksiyon üzerinden çağrılıyor — kodda çıplak `self.geometry("WxH")`
-        çağrısı kalmadı (bkz. aşağıdaki _resize_step, tek gerçek geometry()
-        çağrı noktası).
+        Width AND height are animated together with linear interpolation. ALL size changes now
+        (opening/closing the playlist analysis panel via
+        `_show_playlist_panel`/`_hide_playlist_panel` AND opening/closing the download Dashboard
+        via `_on_download_playlist`/`_finish_playlist_batch`) go through this function - there is
+        no bare `self.geometry("WxH")` call left in the code (see _resize_step below, the only real
+        geometry() call site).
 
-        on_complete: animasyon son adımını bitirince (bir kez) çağrılır.
-        _show_playlist_panel, ağır playlist panelini (yüzlerce widget
-        olabilir) TAM OLARAK BURADA — animasyon bitince — gridliyor; böylece
-        panel, her animasyon adımında tekrar tekrar yeniden yerleşmek
-        zorunda kalmıyor, sadece bir kez, animasyon durduktan sonra yerleşiyor.
+        on_complete: called (once) when the animation finishes its last step. _show_playlist_panel
+        grids the heavy playlist panel (which can have hundreds of widgets) EXACTLY HERE - when the
+        animation is done; so the panel doesn't have to re-layout again and again on every
+        animation step, only once after the animation stops.
         """
         if self._resize_animation_job is not None:
             self.after_cancel(self._resize_animation_job)
@@ -2099,7 +2090,7 @@ class MediaDownloaderApp(*_APP_BASE_CLASSES):
         if start_width == target_width and start_height == target_height:
             if on_complete is not None:
                 on_complete()
-            return  # zaten hedefteyiz, animasyona gerek yok
+            return  # already at the target, no animation needed
 
         self._resize_step(start_width, start_height, target_width, target_height, 1, steps, delay, on_complete)
 
@@ -2118,11 +2109,10 @@ class MediaDownloaderApp(*_APP_BASE_CLASSES):
         next_width = round(start_width + (target_width - start_width) * progress)
         next_height = round(start_height + (target_height - start_height) * progress)
         self.geometry(f"{next_width}x{next_height}")
-        # Her adımı hemen render'a zorla — aksi halde after(15,...) ile
-        # zamanlanan sonraki adım, bu adımın çizimi bitmeden tetiklenip
-        # adımların kuyrukta üst üste binmesine (görsel "titreme") yol
-        # açabiliyor, özellikle ağır bir panel (playlist listesi gibi) aynı
-        # anda yeniden yerleşiyorsa.
+        # Force each step to render immediately - otherwise the next step scheduled with
+        # after(15, ...) can fire before this step's drawing has finished, causing steps
+        # to pile up in the queue (visual "jitter"), especially if a heavy panel (like the
+        # playlist list) is being laid out at the same time.
         self.update_idletasks()
 
         if step >= total_steps:
@@ -2139,18 +2129,17 @@ class MediaDownloaderApp(*_APP_BASE_CLASSES):
         )
 
     def _update_dashboard_row(self, task: DownloadTask) -> None:
-        """Dashboard satırı için hafif veri modelini (_playlist_row_data) günceller.
+        """Updates the lightweight data model (_playlist_row_data) for a Dashboard row.
 
-        Bilerek widget'a DOKUNMUYORUZ — gerçek widget güncellemesi
-        _sync_dashboard_rows'ta, sabit tempoda yapılıyor. Bu ayrım
-        performans için kritik: bu metod, her task_update callback'inde
-        (yani saniyede onlarca kez) çağrılabilir; dict yazmak ucuz, widget
-        configure() etmek pahalı. Detaylı gerekçe _sync_dashboard_rows
-        docstring'inde.
+        We deliberately do NOT touch the widget - the actual widget update happens in
+        _sync_dashboard_rows, at a fixed pace. This separation is critical for performance: this
+        method can be called on every task_update callback (i.e. dozens of times per second);
+        writing a dict is cheap, configure()-ing a widget is expensive. Detailed reasoning is in
+        the _sync_dashboard_rows docstring.
         """
         data = self._playlist_row_data.get(task.task_id)
         if data is None:
-            return  # bu batch'e ait değil ya da henüz kayıt yok
+            return  # not part of this batch, or no record yet
 
         if task.status == TaskStatus.RUNNING:
             data["status"] = self.i18n.t("downloading")
@@ -2171,7 +2160,7 @@ class MediaDownloaderApp(*_APP_BASE_CLASSES):
             data["status"] = self.i18n.t("dashboard_cancelled")
             data["controls_state"] = "done"
         else:
-            return  # PENDING — görünüm zaten "Bekliyor", dirty'e gerek yok
+            return  # PENDING - the row already shows "Waiting", no need to mark it dirty
 
         self._dirty_row_ids.add(task.task_id)
 
@@ -2188,14 +2177,12 @@ class MediaDownloaderApp(*_APP_BASE_CLASSES):
             self._task_queue_manager.pause(task_id)
 
     def _create_dashboard_row(self, title: str, task_id: str) -> dict:
-        """Tek bir playlist satırı için widget grubunu (frame+progress+status) inşa eder.
+        """Builds the widget group (frame + progress + status) for a single playlist row.
 
-        LAZY çağrılır — bkz. _sync_dashboard_rows. Satır sırası, o ana kadar
-        oluşturulmuş satır sayısına göre belirleniyor (indirilme/tamamlanma
-        sırasıyla eşleşir, playlist'teki orijinal sırayla değil — bu bilinçli
-        bir tercih: kullanıcı en son ne olduğunu üstte/altta net görsün diye
-        değil, basitlik için; ileride istenirse index bazlı grid() ile
-        orijinal sıraya sabitlenebilir).
+        Called LAZILY - see _sync_dashboard_rows. The row order is determined by the number of rows
+        created so far (it matches download/completion order, not the playlist's original order - a
+        deliberate choice made for simplicity; if wanted later, rows can be pinned to the original
+        order with index-based grid()).
         """
         row_frame = ctk.CTkFrame(self.dashboard_frame, fg_color=("gray92", "gray20"))
         row_frame.grid(row=len(self._playlist_row_widgets), column=0, sticky="ew", padx=2, pady=2)
@@ -2255,41 +2242,39 @@ class MediaDownloaderApp(*_APP_BASE_CLASSES):
         }
 
     def _start_dashboard_sync(self) -> None:
-        """Dashboard senkronizasyon döngüsünü başlatır (zaten çalışıyorsa no-op)."""
+        """Starts the Dashboard synchronization loop (no-op if it is already running)."""
         if self._dashboard_sync_job is not None:
             return
         self._sync_dashboard_rows()
 
     def _sync_dashboard_rows(self) -> None:
-        """Playlist dashboard satır widget'larını periyodik (200ms) olarak günceller.
+        """Periodically (every 200 ms) updates the playlist Dashboard row widgets.
 
-        KRİTİK (performans, 100+ videoluk playlist'ler için): _update_dashboard_row
-        her task_update sinyalinde tetiklenebiliyor — paralel worker sayısı kadar
-        eşzamanlı indirme varsa, bu saniyede onlarca kez olabilir. Eğer her
-        sinyalde ilgili satırın widget'ını DOĞRUDAN configure() etseydik, widget
-        update frekansı gelen sinyal frekansına bağlı kalırdı ve 100+ satırlık
-        bir playlist'te UI thread'i tıkanabilirdi.
+        CRITICAL (performance, for playlists with 100+ videos): _update_dashboard_row can be
+        triggered on every task_update signal - with as many concurrent downloads as parallel
+        workers, that can be dozens of times per second. If we configure()-ed the row's widget
+        DIRECTLY on every signal, the widget update frequency would follow the incoming signal
+        frequency and the UI thread could get clogged with a 100+ row playlist.
 
-        Bunun yerine iki katmanlı bir tasarım kullanıyoruz:
-          1) Veri (_playlist_row_data) her sinyalde güncellenir (ucuz, sadece dict).
-          2) Widget senkronizasyonu SABİT bir tempoda (200ms) ve SADECE bu turda
-             "dirty" işaretlenmiş satırlar için yapılır. Böylece widget update
-             frekansı sinyal frekansından bağımsız, sabit bir üst sınıra sahip
-             olur — playlist 3 video da olsa 300 video da olsa aynı.
+        Instead we use a two-layer design:
+          1) Data (_playlist_row_data) is updated on every signal (cheap, just a dict).
+          2) Widget synchronization happens at a FIXED pace (200 ms) and ONLY for rows marked
+             "dirty" in that round. So the widget update frequency is independent of the signal
+             frequency and has a fixed upper bound - the same whether the playlist has 3 or 300
+             videos.
 
-        Satır widget'ları da LAZY oluşturulur (ilk güncelleme geldiğinde). Worker
-        sayısı sınırlı olduğundan (bkz. task_queue.py max_workers), aynı anda
-        RUNNING olan (dolayısıyla aynı anda widget'ı yaratılan) satır sayısı da
-        doğal olarak sınırlı kalır — 100+ widget'lık ani bir "başlangıç patlaması"
-        yerine, indirme ilerledikçe kademeli bir oluşum olur.
+        Row widgets are also created LAZILY (when the first update arrives). Since the number of
+        workers is limited (see max_workers in task_queue.py), the number of rows that are RUNNING
+        at the same time (and therefore get their widgets created at the same time) stays naturally
+        limited - instead of a sudden "startup burst" of 100+ widgets, they appear gradually as
+        downloads progress.
 
-        NOT: Bu, CTkScrollableFrame'in görünmeyen satırları da bellekte tuttuğu
-        gerçeğini (native virtualization yok) ortadan kaldırmıyor — çok büyük
-        playlist'lerde (birkaç yüz+) widget SAYISI hâlâ bir üst sınır. Bu
-        düzeltme sadece "update frekansı" kaynaklı kilitlenmeyi çözüyor. Gerçek
-        sanallaştırma (scroll pozisyonuna göre sadece görünen satırları inşa
-        etmek) ayrı ve daha büyük bir iş — ihtiyaç olursa (test sırasında hâlâ
-        yavaşlık görülürse) ayrı bir adımda ele alınmalı.
+        NOTE: this does not change the fact that CTkScrollableFrame keeps invisible rows in memory
+        too (there is no native virtualization) - with very large playlists (several hundred+) the
+        widget COUNT is still an upper bound. This fix only solves the lock-ups caused by the
+        "update frequency". Real virtualization (building only the visible rows based on scroll
+        position) is a separate and bigger job - if needed (if slowness is still seen during
+        testing) it should be tackled in a separate step.
         """
         if not self._playlist_batch:
             self._dashboard_sync_job = None
@@ -2321,17 +2306,22 @@ class MediaDownloaderApp(*_APP_BASE_CLASSES):
 
         self._dashboard_sync_job = self.after(200, self._sync_dashboard_rows)
 
-    def _set_status_label_if_changed(self, text: str, force: bool = False) -> None:
-        """status_label'ı hem 'içerik değişti mi' hem 'zaman aşımı' kontrolüyle günceller.
+    def _batch_progress_text(self, batch: dict, finished: int, total: int) -> str:
+        """Localized "<label>: downloading... (finished/total completed)" text."""
+        t = self.i18n.t
+        label = batch.get("label") or t("batch_label_playlist")
+        return t("batch_progress", label=label, finished=finished, total=total)
 
-        Paralel playlist indirmesinde çok sayıda RUNNING bildirimi kısa
-        aralıklarla gelebiliyor. İki koruma katmanı var:
-          1) İçerik aynıysa hiç configure() çağırmıyoruz (gereksiz redraw yok).
-          2) İçerik değişmiş olsa bile, son güncellemeden bu yana 100ms
-             geçmediyse ERTELİYORUZ — yüksek frekanslı RUNNING tiklerinin
-             UI'ı "disko gibi yanıp sönmesini" engelliyor.
-        force=True (örn. tamamlanma/hata gibi ayrık, önemli olaylar için)
-        throttle'ı bypass eder — bu tür milestone'lar asla ertelenmez/kaybolmaz.
+    def _set_status_label_if_changed(self, text: str, force: bool = False) -> None:
+        """Updates status_label with both a 'did the content change' and a 'timeout' check.
+
+        During a parallel playlist download, many RUNNING notifications can arrive at short
+        intervals. There are two layers of protection:
+          1) If the content is the same we don't call configure() at all (no unnecessary redraw).
+          2) Even if the content changed, if 100 ms haven't passed since the last update we DEFER
+             it - this stops high-frequency RUNNING ticks from making the UI "flash like a disco".
+        force=True (e.g. for discrete, important events like completion/error) bypasses the
+        throttle - such milestones are never deferred or lost.
         """
         now = time.monotonic()
         if not force:
@@ -2344,15 +2334,15 @@ class MediaDownloaderApp(*_APP_BASE_CLASSES):
         self.status_label.configure(text=text)
 
     def _finish_playlist_batch(self, batch: Optional[dict] = None) -> None:
-        """Playlist'teki tüm görevler bitince (hepsi COMPLETED/FAILED) özet gösterir.
+        """Shows a summary when all tasks in the playlist are finished (all COMPLETED/FAILED).
 
-        batch parametresi: çağıran taraf (_handle_playlist_task_update) hangi
-        batch'i bitirdiğini AÇIKÇA geçirir. Bu, aşağıdaki senaryoyu önlemek
-        için önemli: özet penceresi (modal messagebox) açıkken kullanıcı YENİ
-        bir playlist indirmesi başlatırsa, self._playlist_batch artık o yeni
-        batch'i gösterir — bu fonksiyon kendi işini bitirirken self._playlist_batch'i
-        koşulsuz None yaparsa, yeni başlamış playlist'in state'ini SİLER. Bunun
-        yerine sadece HÂLÂ İŞLEDİĞİMİZ batch güncelse (kimlik kontrolüyle) sıfırlıyoruz.
+        batch parameter: the caller (_handle_playlist_task_update) EXPLICITLY passes which batch it
+        is finishing. This matters to prevent the following scenario: if the user starts a NEW
+        playlist download while the summary window (a modal messagebox) is open,
+        self._playlist_batch now points to that new batch - and if this function unconditionally
+        sets self._playlist_batch to None when it finishes its work, it WIPES the state of the
+        just-started playlist. Instead we reset it only if the batch we are still handling is the
+        current one (by identity check).
         """
         if batch is None:
             batch = self._playlist_batch
@@ -2375,46 +2365,43 @@ class MediaDownloaderApp(*_APP_BASE_CLASSES):
             for title, error in failed:
                 summary_lines.append(f"- {title}: {error}")
 
-        # Ses: TEK bir özet sesi — her video için ayrı ayrı ÇALMIYORUZ (bkz.
-        # konuşma). Herhangi bir hata varsa hata sesi, hepsi başarılıysa
-        # başarı sesi. _handle_single_task_update'teki aynı sound_notifications
-        # ayarına bağlı.
+        # Sound: ONE summary sound - we do NOT play one per video. An error sound if any
+        # video failed, a success sound if all succeeded. Controlled by the same
+        # sound_notifications setting as in _handle_single_task_update.
         if self.settings.sound_notifications:
             if failed:
                 sound_notifier.play_error(self.settings.error_sound_path, self.settings.error_sound_volume)
             else:
                 sound_notifier.play_success(self.settings.success_sound_path, self.settings.success_sound_volume)
 
-        # SIRALAMA DÜZELTMESİ (bkz. _handle_single_task_update'teki aynı not):
-        # popup ÖNCE gösterilir (messagebox.showinfo bloklayan bir çağrı —
-        # 'Tamam'a basılmadan sonraki satır çalışmaz), klasör açma SONRA.
-        # self.bell() KALDIRILDI (bkz. konuşma — aynı düzeltme, yukarıdaki
-        # tekil indirme dalıyla tutarlı: ses artık SADECE sound_notifications
-        # üzerinden, notify_on_complete sadece popup'ı kontrol ediyor).
+        # ORDERING FIX (same note as in _handle_single_task_update): the popup is shown
+        # FIRST (messagebox.showinfo is a blocking call - the next line doesn't run until
+        # 'OK' is pressed) and the folder is opened AFTER. self.bell() was REMOVED (same
+        # fix as above, consistent with the single-download branch: sound now comes ONLY
+        # from sound_notifications; notify_on_complete only controls the popup).
         if self.settings.notify_on_complete:
             self._show_success(t("download_complete"), "\n".join(summary_lines))
 
         if self.settings.open_folder_after_download:
-            # Klasörü bir kez açmak için batch'teki herhangi bir tamamlanmış task'ı kullanıyoruz.
+            # We use any completed task in the batch to open the folder once.
             for task_id in batch["task_ids"]:
                 completed_task = self._active_tasks.get(task_id)
                 if completed_task and completed_task.status == TaskStatus.COMPLETED and completed_task.result_path:
                     open_folder_in_explorer(completed_task.result_path.parent)
                     break
 
-        # BUSY-LOCK'u serbest bırak: playlist batch'i bu noktada (başarılı/
-        # hatalı fark etmeksizin) tamamen bitmiş sayılıyor, bkz. _on_download'daki
-        # kilitleme notu. Hangi batch'in hâlâ "aktif" (self._playlist_batch)
-        # olduğuna bakılmaksızın serbest bırakılır — busy-lock sayesinde artık
-        # zaten aynı anda birden fazla batch'in yarışması mümkün değil.
+        # Release the BUSY-LOCK: at this point the playlist batch counts as fully finished
+        # (whether it succeeded or failed), see the locking note in _on_download. It is
+        # released regardless of which batch is still "active" (self._playlist_batch) -
+        # thanks to the busy-lock, several batches can no longer race at the same time
+        # anyway.
         self._set_busy(False)
 
-        # KRİTİK: Sadece hâlâ AKTİF olan batch, bizim bitirdiğimiz batch ile
-        # aynıysa sıfırlıyoruz — aksi halde (yukarıdaki docstring'deki senaryo)
-        # yeni başlamış bir playlist'in state'ini yanlışlıkla silmiş oluruz.
-        # Aynı guard, dashboard temizliği için de geçerli: eğer kullanıcı
-        # modal açıkken YENİ bir playlist başlattıysa, o yeni batch'in
-        # dashboard'unu (widget'larını) silmemeliyiz.
+        # CRITICAL: we reset only if the batch that is still ACTIVE is the same one we
+        # just finished - otherwise (the scenario described in the docstring above) we
+        # would accidentally wipe the state of a playlist that has just started. The same
+        # guard applies to dashboard cleanup: if the user started a NEW playlist while the
+        # modal was open, we must not delete that new batch's dashboard (widgets).
         if self._playlist_batch is batch:
             self._playlist_batch = None
 
@@ -2428,10 +2415,10 @@ class MediaDownloaderApp(*_APP_BASE_CLASSES):
             self._dirty_row_ids.clear()
             self.dashboard_frame.grid_remove()
 
-            # Görsel kalabalık düzeltmesinin tersi: playlist modunda gizlediğimiz
-            # eski status_label/progress_bar alanını (progress_frame) geri
-            # gösteriyoruz — tekil indirme moduna dönüldüğünde bu alan yine
-            # kullanılacak.
+            # The opposite of the visual clutter fix: we show again the old
+            # status_label/progress_bar area (progress_frame) that we hid in playlist
+            # mode - it will be used again now that we are back in single-download
+            # mode.
             self.progress_frame.grid()
 
             current_width, _ = self._current_geometry_wh()
@@ -2440,6 +2427,6 @@ class MediaDownloaderApp(*_APP_BASE_CLASSES):
 
 
 def run_app() -> None:
-    """Uygulamayı başlatır."""
+    """Starts the application."""
     app = MediaDownloaderApp()
     app.mainloop()

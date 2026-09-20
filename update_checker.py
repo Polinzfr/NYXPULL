@@ -1,25 +1,29 @@
-"""yt-dlp güncelleme kontrolü ve güncelleme işlemini yöneten modül.
+"""Module that checks for yt-dlp updates and runs the update.
 
-UI'a bağımlı değil, sadece veri/işlem katmanı — ui.py bunu arka plan
-thread'inde çağırıp sonucu `self.after(0, ...)` ile ana thread'e taşıyor.
+Not tied to the UI, just a data/operation layer - ui.py calls it in a
+background thread and moves the result to the main thread with
+`self.after(0, ...)`.
 
-ÖNEMLİ: yt-dlp burada bir pip PAKETİ olarak import ediliyor (standalone
-.exe dağıtımı değil), bu yüzden yt-dlp'nin kendi `-U` CLI özelliği burada
-çalışmaz. Doğru güncelleme yolu `pip install --upgrade yt-dlp`.
+IMPORTANT: yt-dlp is imported here as a pip PACKAGE (not a standalone .exe
+distribution), so yt-dlp's own `-U` CLI feature doesn't work here. The right
+way to update is `pip install --upgrade yt-dlp`.
 
-NOT: Güncelleme başarılı olsa bile çalışan Python sürecinde zaten import
-edilmiş olan eski yt_dlp modülü değişmez — uygulamanın yeniden başlatılması
-gerekir; burada otomatik bir yeniden başlatma yapılmıyor.
+NOTE: even if the update succeeds, the old yt_dlp module that is already
+imported in the running Python process doesn't change - the application has
+to be restarted; no automatic restart is performed here.
 """
 
 from __future__ import annotations
 
 import json
+import logging
 import subprocess
 import sys
 import urllib.request
 from dataclasses import dataclass
 from typing import Optional
+
+logger = logging.getLogger(__name__)
 
 PYPI_URL = "https://pypi.org/pypi/yt-dlp/json"
 _REQUEST_TIMEOUT = 8
@@ -27,7 +31,7 @@ _REQUEST_TIMEOUT = 8
 
 @dataclass
 class UpdateCheckResult:
-    """is_update_available()'ın döndürdüğü sonuç."""
+    """The result returned by is_update_available()."""
 
     installed_version: Optional[str]
     latest_version: Optional[str]
@@ -36,33 +40,32 @@ class UpdateCheckResult:
 
 
 def get_installed_version() -> Optional[str]:
-    """Şu an import edilen yt_dlp'nin sürümünü döner; okunamıyorsa None."""
+    """Returns the version of the currently imported yt_dlp; None if it can't be read."""
     try:
         import yt_dlp
 
         return yt_dlp.version.__version__
     except Exception as exc:
-        print(f"[update_checker] Kurulu yt-dlp sürümü okunamadı: {exc!r}")
+        logger.warning("Could not read the installed yt-dlp version: %r", exc)
         return None
 
 
 def _fetch_latest_version() -> Optional[str]:
-    """PyPI JSON API'sinden yt-dlp'nin en güncel yayınlanan sürümünü çeker."""
+    """Fetches the latest published yt-dlp version from the PyPI JSON API."""
     try:
         with urllib.request.urlopen(PYPI_URL, timeout=_REQUEST_TIMEOUT) as response:
             data = json.loads(response.read().decode("utf-8"))
         return data.get("info", {}).get("version")
     except Exception as exc:
-        print(f"[update_checker] PyPI'den güncel sürüm sorgulanamadı: {exc!r}")
+        logger.warning("Could not query the latest version from PyPI: %r", exc)
         return None
 
 
 def is_update_available() -> UpdateCheckResult:
-    """Kurulu ve PyPI'deki en güncel sürümü karşılaştırır.
+    """Compares the installed version with the latest one on PyPI.
 
-    yt-dlp sürümleri 'YYYY.MM.DD' formatında olduğundan düz string
-    karşılaştırması kronolojik sırayla örtüşüyor — ekstra bağımlılık
-    gerekmiyor.
+    yt-dlp versions use the 'YYYY.MM.DD' format, so a plain string comparison
+    matches chronological order - no extra dependency is needed.
     """
     installed = get_installed_version()
     latest = _fetch_latest_version()
@@ -72,7 +75,7 @@ def is_update_available() -> UpdateCheckResult:
             installed_version=installed,
             latest_version=latest,
             update_available=False,
-            error="Sürüm bilgisi alınamadı (ağ sorunu veya PyPI erişilemedi olabilir).",
+            error="Could not get version information (a network problem or PyPI being unreachable, perhaps).",
         )
 
     return UpdateCheckResult(
@@ -83,7 +86,7 @@ def is_update_available() -> UpdateCheckResult:
 
 
 def run_update() -> tuple[bool, str]:
-    """`pip install --upgrade yt-dlp` çalıştırır. (başarılı_mı, log_metni) döner."""
+    """Runs `pip install --upgrade yt-dlp`. Returns (success, log_text)."""
     try:
         result = subprocess.run(
             [sys.executable, "-m", "pip", "install", "--upgrade", "yt-dlp"],
@@ -92,6 +95,9 @@ def run_update() -> tuple[bool, str]:
             timeout=120,
         )
         log = (result.stdout or "") + (result.stderr or "")
+        if result.returncode != 0:
+            logger.error("yt-dlp update failed (exit code %s)", result.returncode)
         return result.returncode == 0, log
     except Exception as exc:
-        return False, f"Güncelleme çalıştırılırken beklenmeyen bir hata oluştu: {exc!r}"
+        logger.exception("Unexpected error while running the yt-dlp update")
+        return False, f"An unexpected error occurred while running the update: {exc!r}"

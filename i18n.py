@@ -1,8 +1,8 @@
-"""Türkçe ve İngilizce arayüz çevirileri."""
+"""UI translations (Turkish, English, German, Spanish)."""
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Optional
 
 TRANSLATIONS: dict[str, dict[str, str]] = {
     "tr": {
@@ -159,6 +159,43 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "batch_summary": "{succeeded} başarılı, {failed} hatalı, {cancelled} iptal edildi.",
         "batch_failed_videos_header": "Hatalı videolar:",
         "tray_quit_confirm_message": "Aktif bir indirme sürüyor. Yine de çıkmak istiyor musunuz?",
+        # Error messages raised by downloader.py (see DownloadError.key)
+        "err_enter_valid_link": "Lütfen geçerli bir link girin.",
+        "err_no_media_info": "Medya bilgileri alınamadı.",
+        "err_cancelled": "İndirme kullanıcı tarafından iptal edildi.",
+        "err_file_not_found": "İndirme tamamlandı ancak dosya bulunamadı.",
+        "err_ffmpeg_missing": "FFmpeg sistemde bulunamadı. Lütfen https://ffmpeg.org/download.html adresinden kurun ve PATH değişkenine ekleyin.",
+        "err_ffmpeg_failed": "FFmpeg bulunamadı veya çalıştırılamadı. Lütfen kurulumu kontrol edin.",
+        "err_quality_unavailable": "Seçilen kalite bu video için mevcut değil. Daha düşük bir kalite veya 'En Yüksek' seçeneğini deneyin.",
+        "err_network": "Ağ bağlantısı hatası. İnternet bağlantınızı kontrol edip tekrar deneyin.",
+        "err_invalid_link": "Geçersiz veya desteklenmeyen link. Desteklenen sitelerden bir link deneyin.",
+        "err_instagram_cookie_invalid": "Yüklenen çerez dosyası ile Instagram oturumu doğrulanamadı. Lütfen cookies.txt dosyanızı yenileyin (Instagram'a tekrar giriş yapıp tarayıcınızdan yeniden dışa aktarın) ya da Ayarlar'dan farklı bir çerez kaynağı seçin.",
+        "err_instagram_cookie_required": "Instagram videolarını indirebilmek için Ayarlar menüsünden çerez (cookies) kaynağını seçmeniz veya bir cookies.txt dosyası tanımlamanız gerekmektedir.",
+        "err_tiktok_refused": "TikTok bu videoyu vermeyi reddetti (bot koruması). yt-dlp'nin güncel olduğundan emin olun; sorun sürerse birkaç dakika sonra tekrar deneyin.",
+        "err_tiktok_challenge": "TikTok, bu isteği bir bot-koruması/doğrulama sayfasıyla engelledi (birkaç otomatik tekrar denemesine rağmen). Bunu aşmak için: (1) sisteminizde yt-dlp'nin desteklediği bir curl_cffi sürümü kurulu olduğundan emin olun — TLS seviyesinde gerçek bir tarayıcı taklidi yapılmadan bu koruma çoğu zaman geçilemiyor; ya da (2) Ayarlar'dan TikTok için geçerli bir çerez kaynağı (giriş yapılmış tarayıcı ya da güncel bir cookies.txt) seçin. Sorun sürerse birkaç dakika sonra tekrar deneyin.",
+        "err_age_restricted": "Bu video yaş sınırlaması içeriyor. Bu tür videoları indirebilmek için tarayıcı oturumu (cookie) entegrasyonu gerekiyor.",
+        "err_login_required": "Bu içerik oturum açmayı veya ek doğrulama gerektiriyor (bot koruması / bölge kısıtlaması). Tarayıcı oturumu (cookie) entegrasyonu ile tekrar denenebilir.",
+        "err_unexpected": "Beklenmeyen bir hata oluştu: {message}",
+        # UI texts moved out of ui.py / settings_dialog.py
+        "select_at_least_one_video": "En az bir video seçmelisiniz.",
+        "batch_label_bulk": "Toplu indirme",
+        "batch_label_playlist": "Playlist",
+        "batch_progress": "{label} indiriliyor... ({finished}/{total} tamamlandı)",
+        "loading": "Yükleniyor...",
+        "video_details_loading": "Video detayları yükleniyor...",
+        "video_details_failed": "Detaylar yüklenemedi.",
+        "video_details_render_failed": "Detaylar yüklenemedi (görüntüleme hatası: {error})",
+        "video_no_download_link": "Bu video için indirilebilir bir bağlantı bulunamadı.",
+        "video_preview_failed": "Video önizlenemedi: {error}",
+        "download_failed_status": "İndirme başarısız: {error}",
+        "cookie_source_auto": "Otomatik (Önerilen)",
+        "cookie_source_disabled": "Devre Dışı",
+        "cookie_source_file": "Manuel cookies.txt Dosyası",
+        "color_theme_blue": "Mavi",
+        "color_theme_green": "Yeşil",
+        "color_theme_dark_blue": "Koyu Mavi",
+        "audio_64": "64 kbps",
+        "audio_32": "32 kbps",
     },
     "en": {
         "app_title": "Media Downloader",
@@ -314,6 +351,43 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "batch_summary": "{succeeded} succeeded, {failed} failed, {cancelled} cancelled.",
         "batch_failed_videos_header": "Failed videos:",
         "tray_quit_confirm_message": "A download is still active. Quit anyway?",
+        # Error messages raised by downloader.py (see DownloadError.key)
+        "err_enter_valid_link": "Please enter a valid link.",
+        "err_no_media_info": "Could not retrieve the media information.",
+        "err_cancelled": "The download was cancelled by the user.",
+        "err_file_not_found": "The download finished but the file could not be found.",
+        "err_ffmpeg_missing": "FFmpeg was not found on your system. Please install it from https://ffmpeg.org/download.html and add it to your PATH.",
+        "err_ffmpeg_failed": "FFmpeg was not found or could not be run. Please check your installation.",
+        "err_quality_unavailable": "The selected quality is not available for this video. Try a lower quality or the 'Best' option.",
+        "err_network": "Network connection error. Check your internet connection and try again.",
+        "err_invalid_link": "Invalid or unsupported link. Try a link from a supported site.",
+        "err_instagram_cookie_invalid": "Could not verify the Instagram session with the provided cookies. Please refresh your cookies.txt (log in to Instagram again and re-export it from your browser) or choose a different cookie source in Settings.",
+        "err_instagram_cookie_required": "To download Instagram videos, choose a cookie source in Settings or provide a cookies.txt file.",
+        "err_tiktok_refused": "TikTok refused to serve this video (bot protection). Make sure yt-dlp is up to date; if the problem persists, try again in a few minutes.",
+        "err_tiktok_challenge": "TikTok blocked this request with a bot-protection/verification page (despite several automatic retries). To get past it: (1) make sure a curl_cffi version supported by yt-dlp is installed — without real browser impersonation at the TLS level this protection usually can't be passed; or (2) choose a valid cookie source for TikTok in Settings (a logged-in browser or an up-to-date cookies.txt). If the problem persists, try again in a few minutes.",
+        "err_age_restricted": "This video is age-restricted. Downloading such videos requires browser session (cookie) integration.",
+        "err_login_required": "This content requires login or additional verification (bot protection / region restriction). It may work if you retry with browser session (cookie) integration.",
+        "err_unexpected": "An unexpected error occurred: {message}",
+        # UI texts moved out of ui.py / settings_dialog.py
+        "select_at_least_one_video": "You must select at least one video.",
+        "batch_label_bulk": "Bulk download",
+        "batch_label_playlist": "Playlist",
+        "batch_progress": "Downloading {label}... ({finished}/{total} completed)",
+        "loading": "Loading...",
+        "video_details_loading": "Loading video details...",
+        "video_details_failed": "Could not load the details.",
+        "video_details_render_failed": "Could not load the details (display error: {error})",
+        "video_no_download_link": "No downloadable link was found for this video.",
+        "video_preview_failed": "Could not preview the video: {error}",
+        "download_failed_status": "Download failed: {error}",
+        "cookie_source_auto": "Automatic (Recommended)",
+        "cookie_source_disabled": "Disabled",
+        "cookie_source_file": "Manual cookies.txt file",
+        "color_theme_blue": "Blue",
+        "color_theme_green": "Green",
+        "color_theme_dark_blue": "Dark Blue",
+        "audio_64": "64 kbps",
+        "audio_32": "32 kbps",
     },
     "de": {
         "app_title": "Medien-Downloader",
@@ -469,6 +543,43 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "batch_summary": "{succeeded} erfolgreich, {failed} fehlgeschlagen, {cancelled} abgebrochen.",
         "batch_failed_videos_header": "Fehlgeschlagene Videos:",
         "tray_quit_confirm_message": "Ein Download läuft noch. Trotzdem beenden?",
+        # Error messages raised by downloader.py (see DownloadError.key)
+        "err_enter_valid_link": "Bitte geben Sie einen gültigen Link ein.",
+        "err_no_media_info": "Die Medieninformationen konnten nicht abgerufen werden.",
+        "err_cancelled": "Der Download wurde vom Benutzer abgebrochen.",
+        "err_file_not_found": "Der Download wurde abgeschlossen, aber die Datei wurde nicht gefunden.",
+        "err_ffmpeg_missing": "FFmpeg wurde auf Ihrem System nicht gefunden. Bitte installieren Sie es von https://ffmpeg.org/download.html und fügen Sie es zu Ihrem PATH hinzu.",
+        "err_ffmpeg_failed": "FFmpeg wurde nicht gefunden oder konnte nicht ausgeführt werden. Bitte überprüfen Sie die Installation.",
+        "err_quality_unavailable": "Die gewählte Qualität ist für dieses Video nicht verfügbar. Versuchen Sie eine niedrigere Qualität oder die Option „Beste“.",
+        "err_network": "Netzwerkfehler. Bitte überprüfen Sie Ihre Internetverbindung und versuchen Sie es erneut.",
+        "err_invalid_link": "Ungültiger oder nicht unterstützter Link. Versuchen Sie einen Link von einer unterstützten Website.",
+        "err_instagram_cookie_invalid": "Die Instagram-Sitzung konnte mit den angegebenen Cookies nicht bestätigt werden. Bitte erneuern Sie Ihre cookies.txt (bei Instagram erneut anmelden und aus dem Browser neu exportieren) oder wählen Sie in den Einstellungen eine andere Cookie-Quelle.",
+        "err_instagram_cookie_required": "Um Instagram-Videos herunterzuladen, wählen Sie in den Einstellungen eine Cookie-Quelle oder geben Sie eine cookies.txt-Datei an.",
+        "err_tiktok_refused": "TikTok hat die Auslieferung dieses Videos verweigert (Bot-Schutz). Stellen Sie sicher, dass yt-dlp aktuell ist; falls das Problem weiterhin besteht, versuchen Sie es in einigen Minuten erneut.",
+        "err_tiktok_challenge": "TikTok hat diese Anfrage mit einer Bot-Schutz-/Verifizierungsseite blockiert (trotz mehrerer automatischer Wiederholungen). So umgehen Sie das: (1) Stellen Sie sicher, dass eine von yt-dlp unterstützte curl_cffi-Version installiert ist – ohne echte Browser-Nachahmung auf TLS-Ebene lässt sich dieser Schutz meist nicht überwinden; oder (2) wählen Sie in den Einstellungen eine gültige Cookie-Quelle für TikTok (ein angemeldeter Browser oder eine aktuelle cookies.txt). Besteht das Problem weiterhin, versuchen Sie es in einigen Minuten erneut.",
+        "err_age_restricted": "Dieses Video ist altersbeschränkt. Zum Herunterladen solcher Videos ist eine Browser-Sitzung (Cookie-Integration) erforderlich.",
+        "err_login_required": "Dieser Inhalt erfordert eine Anmeldung oder zusätzliche Verifizierung (Bot-Schutz / Regionsbeschränkung). Ein erneuter Versuch mit Browser-Sitzung (Cookie-Integration) kann helfen.",
+        "err_unexpected": "Ein unerwarteter Fehler ist aufgetreten: {message}",
+        # UI texts moved out of ui.py / settings_dialog.py
+        "select_at_least_one_video": "Sie müssen mindestens ein Video auswählen.",
+        "batch_label_bulk": "Sammel-Download",
+        "batch_label_playlist": "Playlist",
+        "batch_progress": "{label} wird heruntergeladen... ({finished}/{total} abgeschlossen)",
+        "loading": "Wird geladen...",
+        "video_details_loading": "Videodetails werden geladen...",
+        "video_details_failed": "Die Details konnten nicht geladen werden.",
+        "video_details_render_failed": "Die Details konnten nicht geladen werden (Anzeigefehler: {error})",
+        "video_no_download_link": "Für dieses Video wurde kein Download-Link gefunden.",
+        "video_preview_failed": "Video konnte nicht in der Vorschau angezeigt werden: {error}",
+        "download_failed_status": "Download fehlgeschlagen: {error}",
+        "cookie_source_auto": "Automatisch (Empfohlen)",
+        "cookie_source_disabled": "Deaktiviert",
+        "cookie_source_file": "Manuelle cookies.txt-Datei",
+        "color_theme_blue": "Blau",
+        "color_theme_green": "Grün",
+        "color_theme_dark_blue": "Dunkelblau",
+        "audio_64": "64 kbps",
+        "audio_32": "32 kbps",
     },
     "es": {
         "app_title": "Descargador de Medios",
@@ -624,8 +735,49 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "batch_summary": "{succeeded} exitosos, {failed} fallidos, {cancelled} cancelados.",
         "batch_failed_videos_header": "Videos fallidos:",
         "tray_quit_confirm_message": "Hay una descarga activa. ¿Salir de todos modos?",
+        # Error messages raised by downloader.py (see DownloadError.key)
+        "err_enter_valid_link": "Por favor, introduce un enlace válido.",
+        "err_no_media_info": "No se pudo obtener la información del contenido.",
+        "err_cancelled": "El usuario canceló la descarga.",
+        "err_file_not_found": "La descarga terminó, pero no se encontró el archivo.",
+        "err_ffmpeg_missing": "No se encontró FFmpeg en tu sistema. Instálalo desde https://ffmpeg.org/download.html y agrégalo a tu PATH.",
+        "err_ffmpeg_failed": "No se encontró FFmpeg o no se pudo ejecutar. Revisa la instalación.",
+        "err_quality_unavailable": "La calidad seleccionada no está disponible para este video. Prueba con una calidad inferior o con la opción «La mejor».",
+        "err_network": "Error de conexión de red. Comprueba tu conexión a internet e inténtalo de nuevo.",
+        "err_invalid_link": "Enlace inválido o no compatible. Prueba con un enlace de un sitio compatible.",
+        "err_instagram_cookie_invalid": "No se pudo verificar la sesión de Instagram con las cookies proporcionadas. Actualiza tu cookies.txt (vuelve a iniciar sesión en Instagram y expórtalo de nuevo desde tu navegador) o elige otra fuente de cookies en Ajustes.",
+        "err_instagram_cookie_required": "Para descargar videos de Instagram, elige una fuente de cookies en Ajustes o indica un archivo cookies.txt.",
+        "err_tiktok_refused": "TikTok se negó a entregar este video (protección contra bots). Asegúrate de que yt-dlp esté actualizado; si el problema continúa, inténtalo de nuevo en unos minutos.",
+        "err_tiktok_challenge": "TikTok bloqueó esta solicitud con una página de protección contra bots/verificación (a pesar de varios reintentos automáticos). Para superarlo: (1) asegúrate de tener instalada una versión de curl_cffi compatible con yt-dlp; sin una imitación real de navegador a nivel TLS, esta protección casi nunca se supera; o (2) elige en Ajustes una fuente de cookies válida para TikTok (un navegador con sesión iniciada o un cookies.txt actualizado). Si el problema continúa, inténtalo de nuevo en unos minutos.",
+        "err_age_restricted": "Este video tiene restricción de edad. Para descargar este tipo de videos se necesita la integración con la sesión del navegador (cookies).",
+        "err_login_required": "Este contenido requiere iniciar sesión o una verificación adicional (protección contra bots / restricción regional). Puede funcionar si lo intentas de nuevo con la integración de la sesión del navegador (cookies).",
+        "err_unexpected": "Ocurrió un error inesperado: {message}",
+        # UI texts moved out of ui.py / settings_dialog.py
+        "select_at_least_one_video": "Debes seleccionar al menos un video.",
+        "batch_label_bulk": "Descarga por lotes",
+        "batch_label_playlist": "Lista de reproducción",
+        "batch_progress": "Descargando {label}... ({finished}/{total} completadas)",
+        "loading": "Cargando...",
+        "video_details_loading": "Cargando detalles del video...",
+        "video_details_failed": "No se pudieron cargar los detalles.",
+        "video_details_render_failed": "No se pudieron cargar los detalles (error de visualización: {error})",
+        "video_no_download_link": "No se encontró un enlace descargable para este video.",
+        "video_preview_failed": "No se pudo previsualizar el video: {error}",
+        "download_failed_status": "La descarga falló: {error}",
+        "cookie_source_auto": "Automático (Recomendado)",
+        "cookie_source_disabled": "Desactivado",
+        "cookie_source_file": "Archivo cookies.txt manual",
+        "color_theme_blue": "Azul",
+        "color_theme_green": "Verde",
+        "color_theme_dark_blue": "Azul oscuro",
+        "audio_64": "64 kbps",
+        "audio_32": "32 kbps",
     },
 }
+
+# Language used when the requested one doesn't exist, and as the fallback for
+# keys missing from a language.
+DEFAULT_LANGUAGE = "en"
 
 VIDEO_QUALITY_KEYS = [
     "quality_best",
@@ -639,12 +791,15 @@ VIDEO_QUALITY_KEYS = [
     "quality_144",
 ]
 
+# "Best" first, then the bitrates from high to low (the order shown in the menus).
 AUDIO_QUALITY_KEYS = [
+    "audio_best",
     "audio_320",
     "audio_256",
     "audio_192",
     "audio_128",
-    "audio_best",
+    "audio_64",
+    "audio_32",
 ]
 
 VIDEO_FORMATS = ["MP4", "MKV", "WEBM", "AVI"]
@@ -652,16 +807,35 @@ AUDIO_FORMATS = ["MP3", "M4A", "WAV", "FLAC", "OPUS"]
 
 
 class I18n:
-    """Seçili dile göre metin sağlayıcı."""
+    """Text provider for the selected language."""
 
-    def __init__(self, language: str = "tr") -> None:
-        self.language = language if language in TRANSLATIONS else "tr"
+    def __init__(self, language: str = DEFAULT_LANGUAGE) -> None:
+        self.language = language if language in TRANSLATIONS else DEFAULT_LANGUAGE
 
     def t(self, key: str, **kwargs: Any) -> str:
-        text = TRANSLATIONS[self.language].get(key, TRANSLATIONS["tr"].get(key, key))
+        text = TRANSLATIONS[self.language].get(key, TRANSLATIONS[DEFAULT_LANGUAGE].get(key, key))
         if kwargs:
             return text.format(**kwargs)
         return text
+
+    def error_message(
+        self, key: Optional[str], params: Optional[dict] = None, fallback: str = ""
+    ) -> str:
+        """Returns a translated error text for an "err_*" key.
+
+        Falls back to `fallback` (normally the English str(exc)) when there is
+        no key or the key is unknown, so it is always safe to call.
+        """
+        if key and key in TRANSLATIONS[DEFAULT_LANGUAGE]:
+            try:
+                return self.t(key, **(params or {}))
+            except (KeyError, IndexError, ValueError):
+                return fallback
+        return fallback
+
+    def exception_message(self, exc: BaseException) -> str:
+        """Translated message for a downloader.DownloadError (or any exception)."""
+        return self.error_message(getattr(exc, "key", None), getattr(exc, "params", None), str(exc))
 
     def video_quality_options(self) -> list[str]:
         return [self.t(key) for key in VIDEO_QUALITY_KEYS]
@@ -677,3 +851,22 @@ class I18n:
 
     def quality_label_from_key(self, key: str) -> str:
         return self.t(key)
+
+    @staticmethod
+    def is_best_quality_label(label: str) -> bool:
+        """True if `label` is the "Best" quality label in ANY language.
+
+        Menu labels are translated, so code must not compare them against a
+        single hardcoded string.
+        """
+        best_keys = ("quality_best", "audio_best")
+        return any(
+            label == texts.get(key) for texts in TRANSLATIONS.values() for key in best_keys
+        )
+
+    def audio_key_from_label(self, label: str) -> str:
+        """Maps an audio quality label (current language) back to its key."""
+        for key in AUDIO_QUALITY_KEYS:
+            if self.t(key) == label:
+                return key
+        return "audio_320"

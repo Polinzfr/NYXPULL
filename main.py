@@ -1,12 +1,51 @@
-"""Entry point of the Media Downloader application."""
+"""Entry point of NYXPULL.
 
-import logging
-import platform
+    python main.py            new interface (HTML, pywebview)
+    python main.py --legacy   the classic CustomTkinter interface
+"""
+
 import sys
-import threading
-from logging.handlers import TimedRotatingFileHandler
 
-from config import LOG_DIR
+# Oldest Python version the application supports. Checked before anything
+# else is imported, so an old interpreter gets a clear message instead of an
+# import or syntax error from a dependency.
+MIN_PYTHON = (3, 12)
+
+
+def _check_python_version() -> None:
+    """Exits with a readable message when Python is older than MIN_PYTHON."""
+    if sys.version_info >= MIN_PYTHON:
+        return
+    required = ".".join(str(part) for part in MIN_PYTHON)
+    current = ".".join(str(part) for part in sys.version_info[:3])
+    message = (
+        f"This application needs Python {required} or newer (found {current}).\n"
+        "Download the latest version from https://www.python.org/downloads/"
+    )
+    print(message, file=sys.stderr)
+    # Started without a console (e.g. pythonw.exe or a double-click), the
+    # message above is invisible, so it is shown in a window as well.
+    try:
+        import tkinter
+        from tkinter import messagebox
+
+        root = tkinter.Tk()
+        root.withdraw()
+        messagebox.showerror("Python version", message)
+        root.destroy()
+    except Exception:
+        pass
+    sys.exit(1)
+
+
+_check_python_version()
+
+import logging  # noqa: E402
+import platform  # noqa: E402
+import threading  # noqa: E402
+from logging.handlers import TimedRotatingFileHandler  # noqa: E402
+
+from core.config import LOG_DIR  # noqa: E402
 
 logger = logging.getLogger(__name__)
 
@@ -134,9 +173,21 @@ def main() -> None:
     logger.info("Application started (Python %s, %s)", platform.python_version(), platform.platform())
     # Imported only now, after logging is set up, so messages logged while the
     # UI modules are being imported (e.g. "tkinterdnd2 not installed") aren't lost.
-    from ui import run_app
+    if "--legacy" not in sys.argv[1:]:
+        try:
+            import webview  # noqa: F401
+        except Exception as exc:  # pywebview missing or broken
+            logger.error("New interface unavailable (pywebview: %r); opening the classic one", exc)
+        else:
+            from desktop.app import run_app
 
-    run_app()
+            run_app()
+            logger.info("Application closed")
+            return
+
+    from legacy.ui import run_app as run_legacy_app
+
+    run_legacy_app()
     logger.info("Application closed")
 
 

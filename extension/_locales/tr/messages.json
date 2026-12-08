@@ -1,0 +1,194 @@
+{
+  "ext_name": {
+    "message": "NYXPULL"
+  },
+  "ext_description": {
+    "message": "Videoları ve müzikleri NYXPULL masaüstü uygulamasıyla indir: biçim ve kalite seç, sayfadaki videoları bul, indirmeleri canlı izle."
+  },
+  "ext_action": {
+    "message": "NYXPULL"
+  },
+  "ext_sent": {
+    "message": "NYXPULL'da açıldı"
+  },
+  "ext_queued": {
+    "message": "İndirme başladı. Bitince haber vereceğim."
+  },
+  "ext_not_running": {
+    "message": "NYXPULL açık değil ya da Ayarlar'da tarayıcı eklentisi seçeneği kapalı."
+  },
+  "ext_not_page": {
+    "message": "Bu sayfa gönderilemez."
+  },
+  "ext_menu_open": {
+    "message": "NYXPULL'da aç"
+  },
+  "ext_menu_dl_video": {
+    "message": "Videoyu hemen indir"
+  },
+  "ext_menu_dl_audio": {
+    "message": "Sesi hemen indir"
+  },
+  "ext_cmd_send": {
+    "message": "Bu sayfayı NYXPULL'da aç"
+  },
+  "ext_connected": {
+    "message": "Bağlı"
+  },
+  "ext_offline": {
+    "message": "Uygulama açık değil"
+  },
+  "ext_offline_hint": {
+    "message": "Bu bilgisayarda NYXPULL'u başlat. Açıksa Ayarlar › Davranış › “Tarayıcı eklentisinden gelen sayfaları al”ı aç."
+  },
+  "ext_retry": {
+    "message": "Yeniden dene"
+  },
+  "ext_this_page": {
+    "message": "Bu sayfa"
+  },
+  "ext_video": {
+    "message": "Video"
+  },
+  "ext_audio": {
+    "message": "Ses"
+  },
+  "ext_format": {
+    "message": "Biçim"
+  },
+  "ext_quality": {
+    "message": "Kalite"
+  },
+  "ext_q_best": {
+    "message": "En iyi"
+  },
+  "ext_download": {
+    "message": "İndir"
+  },
+  "ext_open_app": {
+    "message": "Uygulamada aç"
+  },
+  "ext_found": {
+    "message": "Bu sayfada"
+  },
+  "ext_found_none": {
+    "message": "Ayrı bir video ya da ses bulunamadı. Çoğu sitede İndir yine de çalışır."
+  },
+  "ext_scan_blocked": {
+    "message": "Bu sayfa taranamıyor."
+  },
+  "ext_downloads": {
+    "message": "İndirmeler"
+  },
+  "ext_downloads_none": {
+    "message": "Listede henüz bir şey yok."
+  },
+  "ext_open_folder": {
+    "message": "Klasörü aç"
+  },
+  "ext_show_app": {
+    "message": "Uygulamayı göster"
+  },
+  "ext_cancel": {
+    "message": "İptal"
+  },
+  "ext_open_file": {
+    "message": "Aç"
+  },
+  "ext_show_file": {
+    "message": "Klasörde göster"
+  },
+  "ext_st_pending": {
+    "message": "Bekliyor"
+  },
+  "ext_st_running": {
+    "message": "İndiriliyor"
+  },
+  "ext_st_paused": {
+    "message": "Duraklatıldı"
+  },
+  "ext_st_completed": {
+    "message": "Bitti"
+  },
+  "ext_st_failed": {
+    "message": "Hata"
+  },
+  "ext_st_cancelled": {
+    "message": "İptal edildi"
+  },
+  "ext_done_title": {
+    "message": "İndirme bitti"
+  },
+  "ext_failed_title": {
+    "message": "İndirme başarısız"
+  },
+  "ext_opened_title": {
+    "message": "NYXPULL'da açıldı"
+  },
+  "ext_opened_text": {
+    "message": "Bu link bir liste ya da seçim gerekiyor; uygulamadan seç."
+  },
+  "ext_tour_back": {
+    "message": "Geri"
+  },
+  "ext_tour_next": {
+    "message": "İleri"
+  },
+  "ext_tour_skip": {
+    "message": "Geç"
+  },
+  "ext_tour_done": {
+    "message": "Anladım"
+  },
+  "ext_tour_replay": {
+    "message": "Tanıtımı göster"
+  },
+  "ext_tour_welcome_t": {
+    "message": "Tarayıcında NYXPULL"
+  },
+  "ext_tour_welcome_d": {
+    "message": "Bulunduğun sayfadan, sayfadan çıkmadan indir. İşte kısa bir tanıtım."
+  },
+  "ext_tour_status_t": {
+    "message": "Bağlantı"
+  },
+  "ext_tour_status_d": {
+    "message": "Yeşil, NYXPULL uygulamasının bu bilgisayarda açık olduğunu gösterir. Eklentinin buna ihtiyacı var: indirmeyi uygulama yapar."
+  },
+  "ext_tour_choice_t": {
+    "message": "Video ya da ses"
+  },
+  "ext_tour_choice_d": {
+    "message": "Biçimi ve kaliteyi seç. Seçimin bir dahaki sefere hatırlanır."
+  },
+  "ext_tour_actions_t": {
+    "message": "İndir ya da aç"
+  },
+  "ext_tour_actions_d": {
+    "message": "İndir, sayfayı doğrudan kuyruğa ekler. Uygulamada aç, NYXPULL'u öne getirir; örneğin çalma listesinden şarkı seçmek için."
+  },
+  "ext_tour_found_t": {
+    "message": "Bu sayfada"
+  },
+  "ext_tour_found_d": {
+    "message": "Sayfada bulunan videolar ve sesler, gömülü YouTube, Vimeo ve Dailymotion oynatıcıları dahil."
+  },
+  "ext_tour_tasks_t": {
+    "message": "İndirmeler"
+  },
+  "ext_tour_tasks_d": {
+    "message": "Uygulamadaki indirmelerin canlı ilerlemesi. Buradan başlattığın bir indirme bitince bildirim de gelir."
+  },
+  "ext_tour_menu_t": {
+    "message": "Kısayollar"
+  },
+  "ext_tour_menu_d": {
+    "message": "Bir sayfaya, linke ya da videoya sağ tıkla › NYXPULL. Alt+Shift+Y bu paneli, Alt+Shift+M sayfayı uygulamada açar."
+  },
+  "ext_language": {
+    "message": "Dil"
+  },
+  "ext_lang_auto": {
+    "message": "Tarayıcı dili"
+  }
+}

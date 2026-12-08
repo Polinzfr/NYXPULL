@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="NYXPULL: a free, open source media downloader for YouTube, TikTok, Instagram, X and 1000+ sites.">
+<meta name="color-scheme" content="dark">
+<title>NYXPULL</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="app.css">
+<!-- The web-only Lab view loads Mediabunny (MPL-2.0) from web/vendor; nothing comes from a CDN. -->
+<script type="importmap">{"imports": {"mediabunny": "./vendor/mediabunny.min.mjs", "@mediabunny/mp3-encoder": "./vendor/mediabunny-mp3-encoder.min.mjs"}}</script>
+</head>
+<body>
+<svg class="grain" aria-hidden="true"><filter id="grain-f"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" stitchTiles="stitch"/></filter><rect width="100%" height="100%" filter="url(#grain-f)"/></svg>
+<div class="scan" aria-hidden="true"></div>
+
+<!-- ============ INTRO (web landing) ============ -->
+<section id="intro" class="screen" hidden>
+  <div class="lens" aria-hidden="true"></div>
+  <header class="intro-head">
+    <div>
+      <h1 class="wordmark">NYXPULL<span class="reg">®</span> <span class="dim" data-t="nx_tagline"></span></h1>
+      <div class="mono label" data-t="nx_meta"></div>
+    </div>
+    <button class="chip-btn lang-toggle" type="button" aria-label="Language"></button>
+  </header>
+
+  <div class="crt-wrap" id="intro-top">
+    <div class="crt" id="crt">
+      <div class="crt-glow" aria-hidden="true"></div>
+      <div class="bars" aria-hidden="true"></div>
+      <div class="scan" aria-hidden="true"></div>
+      <span class="crt-tl mono">● <span data-t="nx_signal"></span> · 4K · 60FPS</span>
+      <span class="crt-tr mono">CH-01</span>
+      <div class="crt-hint mono">◇ <span data-t="nx_drop_hint"></span></div>
+    </div>
+  </div>
+
+  <nav class="side-nav mono" aria-label="Sections">
+    <a href="#intro-top" data-t="nx_nav_intro"></a>
+    <a href="#how" data-t="nx_nav_how"></a>
+    <a href="#compare" data-t="nx_nav_compare"></a>
+    <a href="#faq" data-t="nx_nav_faq"></a>
+    <a href="#get" data-t="nx_nav_get"></a>
+  </nav>
+
+  <div class="cta-row">
+    <button class="cta display" type="button" id="enter-btn"><span data-t="nx_enter"></span> <span class="mono">→</span></button>
+    <div class="mono label"><span data-t="nx_or_desktop"></span> <a href="#get" data-t="nx_get_desktop"></a></div>
+  </div>
+
+  <section id="how" class="intro-block">
+    <h2 class="display" data-t="nx_how_title"></h2>
+    <ol class="steps">
+      <li><span class="mono num">01</span><h3 data-t="nx_how_1_t"></h3><p data-t="nx_how_1_d"></p></li>
+      <li><span class="mono num">02</span><h3 data-t="nx_how_2_t"></h3><p data-t="nx_how_2_d"></p></li>
+      <li><span class="mono num">03</span><h3 data-t="nx_how_3_t"></h3><p data-t="nx_how_3_d"></p></li>
+    </ol>
+  </section>
+
+  <section id="compare" class="intro-block">
+    <h2 class="display" data-t="nx_compare_title"></h2>
+    <table class="compare">
+      <thead><tr><th></th><th data-t="nx_cmp_web"></th><th data-t="nx_cmp_desktop"></th></tr></thead>
+      <tbody>
+        <tr><th scope="row" data-t="nx_cmp_row1"></th><td>●</td><td>●</td></tr>
+        <tr><th scope="row" data-t="nx_cmp_row2"></th><td>●</td><td>●</td></tr>
+        <tr><th scope="row" data-t="nx_cmp_row3"></th><td class="off">○</td><td>●</td></tr>
+        <tr><th scope="row" data-t="nx_cmp_row4"></th><td class="off">○</td><td>●</td></tr>
+        <tr><th scope="row" data-t="nx_cmp_row5"></th><td>●</td><td>●</td></tr>
+        <tr><th scope="row" data-t="nx_cmp_row6"></th><td>●</td><td class="off">○</td></tr>
+        <tr><th scope="row" data-t="nx_cmp_row7"></th><td class="off">○</td><td>●</td></tr>
+      </tbody>
+    </table>
+    <p class="muted" data-t="nx_cmp_why"></p>
+  </section>
+
+  <section id="faq" class="intro-block">
+    <h2 class="display" data-t="nx_faq_title"></h2>
+    <details><summary data-t="nx_faq_q1"></summary><p data-t="nx_faq_a1"></p></details>
+    <details><summary data-t="nx_faq_q2"></summary><p data-t="nx_faq_a2"></p></details>
+    <details><summary data-t="nx_faq_q3"></summary><p data-t="nx_faq_a3"></p></details>
+    <details><summary data-t="nx_faq_q4"></summary><p data-t="nx_faq_a4"></p></details>
+  </section>
+
+  <section id="get" class="intro-block get">
+    <h2 class="display" data-t="nx_get_title"></h2>
+    <p class="mono label" data-t="nx_get_desc"></p>
+    <div class="get-row">
+      <a class="cta display small" id="get-btn" href="https://github.com/Polinzfr/NYXPULL/releases" target="_blank" rel="noopener" data-t="nx_get_btn"></a>
+      <a class="mono" href="https://github.com/Polinzfr/NYXPULL" target="_blank" rel="noopener" data-t="nx_source"></a>
+    </div>
+  </section>
+</section>
+
+<!-- ============ BOOT ============ -->
+<section id="boot" class="screen" hidden>
+  <div class="tv">
+    <div class="glitch display" data-text="NYXPULL">NYXPULL</div>
+    <div class="boot-meter">
+      <div class="track"><div class="fill"></div></div>
+      <div class="mono label boot-status"><span data-t="nx_boot_tuning"></span><span id="boot-checks"></span></div>
+    </div>
+    <div class="mono label skip" data-t="nx_skip"></div>
+  </div>
+  <div class="sweep" aria-hidden="true"></div>
+</section>
+
+<!-- ============ APP ============ -->
+<section id="app" class="screen" hidden>
+  <div class="app-bg" aria-hidden="true"></div>
+  <nav class="menu" aria-label="Main">
+    <div class="menu-logo display"><img src="favicon.svg" alt="" width="28" height="28">NYX<span class="accent">PULL</span></div>
+    <button class="tile" data-view="pull" type="button"><span class="mono">01</span><b data-t="nx_menu_pull"></b></button>
+    <button class="tile" data-view="orbit" type="button"><span class="mono">02 <i class="badge" id="orbit-badge" hidden></i></span><b data-t="nx_menu_orbit"></b></button>
+    <button class="tile" data-view="archive" type="button"><span class="mono">03</span><b data-t="nx_menu_archive"></b></button>
+    <button class="tile" data-view="settings" type="button"><span class="mono">04</span><b data-t="nx_menu_settings"></b></button>
+    <button class="tile web-tile" data-view="lab" type="button"><span class="mono">05</span><b data-t="nx_menu_lab"></b></button>
+    <button class="chip-btn lang-toggle menu-lang" type="button" aria-label="Language"></button>
+    <button class="chip-btn menu-home web-only" type="button" id="home-btn" data-t="nx_home"></button>
+  </nav>
+
+  <main class="views">
+    <div class="statusbar mono">
+      <span id="status-engine"></span>
+      <span id="status-orbit"></span>
+    </div>
+    <div class="notice" id="notice" hidden></div>
+
+    <!-- PULL -->
+    <section class="view" id="view-pull" aria-labelledby="pull-h">
+      <h2 class="sr" id="pull-h" data-t="nx_menu_pull"></h2>
+      <div class="portal" id="portal">
+        <div class="ring-dash" aria-hidden="true"></div>
+        <div class="ring-prog" aria-hidden="true"></div>
+        <div class="core" id="core">
+          <span class="mono label accent-2" data-t="nx_drop_zone"></span>
+          <span class="display core-big"><span data-t="nx_pull_here_1"></span><br><span data-t="nx_pull_here_2"></span></span>
+          <span class="muted small" data-t="nx_or_paste"></span>
+        </div>
+        <div class="sats" id="sats"></div>
+      </div>
+
+      <form class="linkbar" id="linkbar" autocomplete="off">
+        <label for="link" class="sr" data-t="nx_link_label"></label>
+        <input id="link" type="text" inputmode="url" spellcheck="false">
+        <button class="display" type="submit" id="pull-btn" data-t="nx_pull_btn"></button>
+      </form>
+
+      <div class="opts" id="opts">
+        <div class="opt-row"><span class="mono label" data-t="nx_row_type"></span><div class="chips seg" id="chips-kind" role="group"></div></div>
+        <div class="opt-row"><span class="mono label" data-t="nx_row_format"></span><div class="chips" id="chips-format" role="group"></div></div>
+        <div class="opt-row"><span class="mono label" data-t="nx_row_quality"></span><div class="chips" id="chips-quality" role="group"></div></div>
+        <div class="opt-row"><span class="mono label" data-t="nx_row_extras"></span><div class="chips" id="chips-extra" role="group"></div></div>
+        <div class="opt-row trim-row" id="trim" hidden><span class="mono label" data-t="nx_trim"></span>
+          <div class="trim">
+            <label><span class="mono label" data-t="nx_trim_from"></span><input id="trim-start" placeholder="0:00"></label>
+            <label><span class="mono label" data-t="nx_trim_to"></span><input id="trim-end" placeholder="1:30"></label>
+            <span class="muted small" data-t="nx_trim_hint"></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="result" id="result" hidden></div>
+    </section>
+
+    <!-- ORBIT -->
+    <section class="view" id="view-orbit" hidden aria-labelledby="orbit-h">
+      <header class="view-head">
+        <h2 class="display" id="orbit-h" data-t="nx_orbit_title"></h2>
+        <button class="chip-btn" type="button" id="clear-finished" data-t="nx_clear_finished"></button>
+      </header>
+      <ul class="task-list" id="task-list"></ul>
+      <p class="empty muted" id="orbit-empty" data-t="nx_orbit_empty"></p>
+    </section>
+
+    <!-- ARCHIVE -->
+    <section class="view" id="view-archive" hidden aria-labelledby="archive-h">
+      <header class="view-head">
+        <h2 class="display" id="archive-h" data-t="nx_archive_title"></h2>
+        <label class="search"><span class="sr" data-t="nx_search"></span><input id="archive-search" type="search"></label>
+      </header>
+      <ul class="archive" id="archive-list"></ul>
+      <p class="empty muted" id="archive-empty" data-t="nx_archive_empty"></p>
+    </section>
+
+    <!-- SETTINGS -->
+    <section class="view" id="view-settings" hidden aria-labelledby="settings-h">
+      <header class="view-head"><h2 class="display" id="settings-h" data-t="nx_settings_title"></h2><span class="mono label accent-2" id="saved-flag" hidden data-t="nx_saved"></span></header>
+      <div class="settings" id="settings"></div>
+    </section>
+
+    <!-- LAB (web only): convert / trim your own file inside the browser -->
+    <section class="view" id="view-lab" hidden aria-labelledby="lab-h">
+      <header class="view-head"><h2 class="display" id="lab-h" data-t="nx_lab_title"></h2></header>
+      <p class="muted lab-intro" data-t="nx_lab_intro"></p>
+      <label class="lab-drop" id="lab-drop">
+        <input type="file" id="lab-file" accept="video/*,audio/*" hidden>
+        <span class="mono label accent-2" data-t="nx_lab_pick"></span>
+        <span class="lab-name" id="lab-name"></span>
+      </label>
+      <div class="opts lab-opts">
+        <div class="opt-row"><span class="mono label" data-t="nx_row_format"></span><div class="chips" id="lab-formats" role="group"></div></div>
+        <div class="opt-row"><span class="mono label" data-t="nx_trim"></span>
+          <div class="trim">
+            <label><span class="mono label" data-t="nx_trim_from"></span><input id="lab-start" placeholder="0:00"></label>
+            <label><span class="mono label" data-t="nx_trim_to"></span><input id="lab-end" placeholder="1:30"></label>
+            <span class="muted small" data-t="nx_trim_hint"></span>
+          </div>
+        </div>
+      </div>
+      <div class="lab-run">
+        <button class="go" type="button" id="lab-go" data-t="nx_lab_go" disabled></button>
+        <div class="bar lab-bar" hidden><i></i></div>
+        <span class="mono small muted" id="lab-status" role="status"></span>
+      </div>
+      <div class="lab-out" id="lab-out"></div>
+    </section>
+  </main>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+</section>
+
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,73 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>NYXPULL</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header class="top">
+    <img src="icons/icon32.png" alt="" width="22" height="22">
+    <span class="brand">NYXPULL</span>
+    <span id="conn" class="pill" data-state="wait"><i></i><span id="conn-text"></span></span>
+    <button id="help" class="help" type="button" aria-label="?">?</button>
+  </header>
+
+  <section id="offline" class="card warn" hidden>
+    <strong data-i18n="ext_offline"></strong>
+    <p data-i18n="ext_offline_hint"></p>
+    <button id="retry" class="ghost" type="button" data-i18n="ext_retry"></button>
+  </section>
+
+  <section class="card page" id="page-card">
+    <div class="label" data-i18n="ext_this_page"></div>
+    <div class="page-row">
+      <img id="fav" alt="" width="16" height="16">
+      <div class="page-text">
+        <div id="page-title" class="ellipsis"></div>
+        <div id="page-host" class="muted ellipsis"></div>
+      </div>
+    </div>
+    <div id="choice">
+    <div class="seg" role="group">
+      <button type="button" data-kind="video" data-i18n="ext_video"></button>
+      <button type="button" data-kind="audio" data-i18n="ext_audio"></button>
+    </div>
+    <div class="row">
+      <label><span data-i18n="ext_format"></span><select id="format"></select></label>
+      <label><span data-i18n="ext_quality"></span><select id="quality"></select></label>
+    </div>
+    </div>
+    <div class="row actions" id="main-actions">
+      <button id="dl" class="primary needs-app" type="button" data-i18n="ext_download"></button>
+      <button id="open" class="ghost needs-app" type="button" data-i18n="ext_open_app"></button>
+    </div>
+    <div id="note" class="note" hidden></div>
+  </section>
+
+  <section class="card" id="found-card">
+    <div class="label"><span data-i18n="ext_found"></span> <span id="found-count" class="muted"></span></div>
+    <ul id="found" class="list"></ul>
+    <p id="found-empty" class="muted small" hidden></p>
+  </section>
+
+  <section class="card" id="tasks-card">
+    <div class="label" data-i18n="ext_downloads"></div>
+    <ul id="tasks" class="list"></ul>
+    <p id="tasks-empty" class="muted small" data-i18n="ext_downloads_none"></p>
+    <div class="row actions">
+      <button id="folder" class="ghost needs-app" type="button" data-i18n="ext_open_folder"></button>
+      <button id="show" class="ghost needs-app" type="button" data-i18n="ext_show_app"></button>
+    </div>
+  </section>
+
+  <footer class="foot">
+    <label><span data-i18n="ext_language"></span>
+      <select id="lang"></select>
+    </label>
+  </footer>
+
+  <script src="common.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- NYXPULL logo: same drawing as desktop/logo.py (100 x 100 grid). -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2A1452"/><stop offset="1" stop-color="#07040D"/></linearGradient>
+    <linearGradient id="moon" x1="0" y1="0" x2="0" y2="1"><stop offset=".2" stop-color="#E4D6FF"/><stop offset="1" stop-color="#7A48F0"/></linearGradient>
+    <mask id="cut"><rect width="100" height="100" fill="#fff"/><circle cx="62" cy="38" r="26" fill="#000"/></mask>
+  </defs>
+  <rect x="4.6" y="4.6" width="90.8" height="90.8" rx="23.4" fill="url(#bg)" stroke="#9D6BFF" stroke-opacity=".28" stroke-width="1.2"/>
+  <circle cx="48" cy="50" r="30" fill="url(#moon)" mask="url(#cut)"/>
+  <path d="M57 24h10v26h10L62 68 47 50h10z" fill="#EDE7F7"/>
+</svg>

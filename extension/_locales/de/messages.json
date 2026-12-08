@@ -1,0 +1,194 @@
+{
+  "ext_name": {
+    "message": "NYXPULL"
+  },
+  "ext_description": {
+    "message": "Videos und Musik mit der NYXPULL-Desktop-App herunterladen: Format und Qualität wählen, Videos auf der Seite finden, Downloads live verfolgen."
+  },
+  "ext_action": {
+    "message": "NYXPULL"
+  },
+  "ext_sent": {
+    "message": "In NYXPULL geöffnet"
+  },
+  "ext_queued": {
+    "message": "Download gestartet. Du erfährst, wenn er fertig ist."
+  },
+  "ext_not_running": {
+    "message": "NYXPULL läuft nicht, oder die Option für die Browser-Erweiterung ist in den Einstellungen aus."
+  },
+  "ext_not_page": {
+    "message": "Diese Seite kann nicht gesendet werden."
+  },
+  "ext_menu_open": {
+    "message": "In NYXPULL öffnen"
+  },
+  "ext_menu_dl_video": {
+    "message": "Video jetzt herunterladen"
+  },
+  "ext_menu_dl_audio": {
+    "message": "Audio jetzt herunterladen"
+  },
+  "ext_cmd_send": {
+    "message": "Diese Seite in NYXPULL öffnen"
+  },
+  "ext_connected": {
+    "message": "Verbunden"
+  },
+  "ext_offline": {
+    "message": "App läuft nicht"
+  },
+  "ext_offline_hint": {
+    "message": "Starte NYXPULL auf diesem Computer. Wenn es offen ist, schalte Einstellungen › Verhalten › „Seiten von der Browser-Erweiterung annehmen“ ein."
+  },
+  "ext_retry": {
+    "message": "Erneut versuchen"
+  },
+  "ext_this_page": {
+    "message": "Diese Seite"
+  },
+  "ext_video": {
+    "message": "Video"
+  },
+  "ext_audio": {
+    "message": "Audio"
+  },
+  "ext_format": {
+    "message": "Format"
+  },
+  "ext_quality": {
+    "message": "Qualität"
+  },
+  "ext_q_best": {
+    "message": "Beste"
+  },
+  "ext_download": {
+    "message": "Herunterladen"
+  },
+  "ext_open_app": {
+    "message": "In der App öffnen"
+  },
+  "ext_found": {
+    "message": "Auf dieser Seite"
+  },
+  "ext_found_none": {
+    "message": "Kein einzelnes Video oder Audio gefunden. Herunterladen funktioniert trotzdem auf den meisten Seiten."
+  },
+  "ext_scan_blocked": {
+    "message": "Diese Seite kann nicht durchsucht werden."
+  },
+  "ext_downloads": {
+    "message": "Downloads"
+  },
+  "ext_downloads_none": {
+    "message": "Noch nichts in der Liste."
+  },
+  "ext_open_folder": {
+    "message": "Ordner öffnen"
+  },
+  "ext_show_app": {
+    "message": "App zeigen"
+  },
+  "ext_cancel": {
+    "message": "Abbrechen"
+  },
+  "ext_open_file": {
+    "message": "Öffnen"
+  },
+  "ext_show_file": {
+    "message": "Im Ordner zeigen"
+  },
+  "ext_st_pending": {
+    "message": "Wartet"
+  },
+  "ext_st_running": {
+    "message": "Lädt"
+  },
+  "ext_st_paused": {
+    "message": "Pausiert"
+  },
+  "ext_st_completed": {
+    "message": "Fertig"
+  },
+  "ext_st_failed": {
+    "message": "Fehler"
+  },
+  "ext_st_cancelled": {
+    "message": "Abgebrochen"
+  },
+  "ext_done_title": {
+    "message": "Download fertig"
+  },
+  "ext_failed_title": {
+    "message": "Download fehlgeschlagen"
+  },
+  "ext_opened_title": {
+    "message": "In NYXPULL geöffnet"
+  },
+  "ext_opened_text": {
+    "message": "Dieser Link ist eine Liste oder braucht eine Auswahl; wähle in der App."
+  },
+  "ext_tour_back": {
+    "message": "Zurück"
+  },
+  "ext_tour_next": {
+    "message": "Weiter"
+  },
+  "ext_tour_skip": {
+    "message": "Überspringen"
+  },
+  "ext_tour_done": {
+    "message": "Verstanden"
+  },
+  "ext_tour_replay": {
+    "message": "Tour zeigen"
+  },
+  "ext_tour_welcome_t": {
+    "message": "NYXPULL im Browser"
+  },
+  "ext_tour_welcome_d": {
+    "message": "Lade von der Seite herunter, auf der du bist, ohne sie zu verlassen. Ein kurzer Überblick."
+  },
+  "ext_tour_status_t": {
+    "message": "Verbindung"
+  },
+  "ext_tour_status_d": {
+    "message": "Grün heißt: Die NYXPULL-App ist auf diesem Computer offen. Die Erweiterung braucht sie, denn die App lädt herunter."
+  },
+  "ext_tour_choice_t": {
+    "message": "Video oder Audio"
+  },
+  "ext_tour_choice_d": {
+    "message": "Wähle Format und Qualität. Deine Wahl wird gespeichert."
+  },
+  "ext_tour_actions_t": {
+    "message": "Herunterladen oder öffnen"
+  },
+  "ext_tour_actions_d": {
+    "message": "Herunterladen fügt die Seite direkt zur Warteschlange hinzu. In der App öffnen holt NYXPULL nach vorn, z. B. um Songs aus einer Playlist zu wählen."
+  },
+  "ext_tour_found_t": {
+    "message": "Auf dieser Seite"
+  },
+  "ext_tour_found_d": {
+    "message": "Gefundene Videos und Audios, auch eingebettete YouTube-, Vimeo- und Dailymotion-Player."
+  },
+  "ext_tour_tasks_t": {
+    "message": "Downloads"
+  },
+  "ext_tour_tasks_d": {
+    "message": "Live-Fortschritt der Downloads der App. Wenn ein hier gestarteter Download fertig ist, kommt eine Benachrichtigung."
+  },
+  "ext_tour_menu_t": {
+    "message": "Kurzbefehle"
+  },
+  "ext_tour_menu_d": {
+    "message": "Rechtsklick auf Seite, Link oder Video › NYXPULL. Alt+Shift+Y öffnet dieses Feld, Alt+Shift+M öffnet die Seite in der App."
+  },
+  "ext_language": {
+    "message": "Sprache"
+  },
+  "ext_lang_auto": {
+    "message": "Browsersprache"
+  }
+}

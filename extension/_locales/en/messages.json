@@ -1,0 +1,194 @@
+{
+  "ext_name": {
+    "message": "NYXPULL"
+  },
+  "ext_description": {
+    "message": "Download videos and music with the NYXPULL desktop app: pick format and quality, find videos on the page, follow downloads live."
+  },
+  "ext_action": {
+    "message": "NYXPULL"
+  },
+  "ext_sent": {
+    "message": "Opened in NYXPULL"
+  },
+  "ext_queued": {
+    "message": "Download started. You'll be told when it's done."
+  },
+  "ext_not_running": {
+    "message": "NYXPULL is not running, or the browser extension option is off in its Settings."
+  },
+  "ext_not_page": {
+    "message": "This page cannot be sent."
+  },
+  "ext_menu_open": {
+    "message": "Open in NYXPULL"
+  },
+  "ext_menu_dl_video": {
+    "message": "Download video now"
+  },
+  "ext_menu_dl_audio": {
+    "message": "Download audio now"
+  },
+  "ext_cmd_send": {
+    "message": "Open this page in NYXPULL"
+  },
+  "ext_connected": {
+    "message": "Connected"
+  },
+  "ext_offline": {
+    "message": "App not running"
+  },
+  "ext_offline_hint": {
+    "message": "Start NYXPULL on this computer. If it is open, turn on Settings › Behaviour › “Accept pages from the browser extension”."
+  },
+  "ext_retry": {
+    "message": "Try again"
+  },
+  "ext_this_page": {
+    "message": "This page"
+  },
+  "ext_video": {
+    "message": "Video"
+  },
+  "ext_audio": {
+    "message": "Audio"
+  },
+  "ext_format": {
+    "message": "Format"
+  },
+  "ext_quality": {
+    "message": "Quality"
+  },
+  "ext_q_best": {
+    "message": "Best"
+  },
+  "ext_download": {
+    "message": "Download"
+  },
+  "ext_open_app": {
+    "message": "Open in app"
+  },
+  "ext_found": {
+    "message": "On this page"
+  },
+  "ext_found_none": {
+    "message": "No separate video or audio found. Download still works for most sites."
+  },
+  "ext_scan_blocked": {
+    "message": "This page can't be scanned."
+  },
+  "ext_downloads": {
+    "message": "Downloads"
+  },
+  "ext_downloads_none": {
+    "message": "Nothing in the list yet."
+  },
+  "ext_open_folder": {
+    "message": "Open folder"
+  },
+  "ext_show_app": {
+    "message": "Show app"
+  },
+  "ext_cancel": {
+    "message": "Cancel"
+  },
+  "ext_open_file": {
+    "message": "Open"
+  },
+  "ext_show_file": {
+    "message": "Show in folder"
+  },
+  "ext_st_pending": {
+    "message": "Waiting"
+  },
+  "ext_st_running": {
+    "message": "Downloading"
+  },
+  "ext_st_paused": {
+    "message": "Paused"
+  },
+  "ext_st_completed": {
+    "message": "Done"
+  },
+  "ext_st_failed": {
+    "message": "Failed"
+  },
+  "ext_st_cancelled": {
+    "message": "Cancelled"
+  },
+  "ext_done_title": {
+    "message": "Download finished"
+  },
+  "ext_failed_title": {
+    "message": "Download failed"
+  },
+  "ext_opened_title": {
+    "message": "Opened in NYXPULL"
+  },
+  "ext_opened_text": {
+    "message": "This link is a list or needs a choice; pick in the app."
+  },
+  "ext_tour_back": {
+    "message": "Back"
+  },
+  "ext_tour_next": {
+    "message": "Next"
+  },
+  "ext_tour_skip": {
+    "message": "Skip"
+  },
+  "ext_tour_done": {
+    "message": "Got it"
+  },
+  "ext_tour_replay": {
+    "message": "Show the tour"
+  },
+  "ext_tour_welcome_t": {
+    "message": "NYXPULL in your browser"
+  },
+  "ext_tour_welcome_d": {
+    "message": "Download from the page you're on without leaving it. Here's a quick look."
+  },
+  "ext_tour_status_t": {
+    "message": "Connection"
+  },
+  "ext_tour_status_d": {
+    "message": "Green means the NYXPULL app is open on this computer. The extension needs it: the app does the downloading."
+  },
+  "ext_tour_choice_t": {
+    "message": "Video or audio"
+  },
+  "ext_tour_choice_d": {
+    "message": "Pick the format and quality. Your choice is remembered next time."
+  },
+  "ext_tour_actions_t": {
+    "message": "Download or open"
+  },
+  "ext_tour_actions_d": {
+    "message": "Download adds the page straight to the queue. Open in app brings NYXPULL forward, e.g. to pick songs from a playlist."
+  },
+  "ext_tour_found_t": {
+    "message": "On this page"
+  },
+  "ext_tour_found_d": {
+    "message": "Videos and audio found on the page, including embedded YouTube, Vimeo and Dailymotion players."
+  },
+  "ext_tour_tasks_t": {
+    "message": "Downloads"
+  },
+  "ext_tour_tasks_d": {
+    "message": "Live progress of the app's downloads. You also get a notification when one you started here finishes."
+  },
+  "ext_tour_menu_t": {
+    "message": "Shortcuts"
+  },
+  "ext_tour_menu_d": {
+    "message": "Right-click a page, link or video › NYXPULL. Alt+Shift+Y opens this panel, Alt+Shift+M opens the page in the app."
+  },
+  "ext_language": {
+    "message": "Language"
+  },
+  "ext_lang_auto": {
+    "message": "Browser language"
+  }
+}

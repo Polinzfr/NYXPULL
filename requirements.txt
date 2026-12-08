@@ -1,8 +1,16 @@
 # yt-dlp bilerek sıkı pinlenmiyor (örn. ==2024.x.x). Platformlar sitelerini
 # sık değiştiriyor; extractor güncellemeleri genellikle tek gerçek çözüm.
-# Düzenli güncelleme önerilir: pip install -U yt-dlp
-yt-dlp>=2024.1.1
+# Düzenli güncelleme önerilir: pip install -U "yt-dlp[default]"
+# [default] ekleri: yt-dlp-ejs (YouTube için JS çözücü; Node ya da Deno ile
+# çalışır) ve mutagen (MP3'e kapak resmi gömme).
+yt-dlp[default]>=2024.1.1
 
+# Yeni arayüz (HTML) masaüstü penceresi. Windows'ta WebView2 + pythonnet
+# kullanır (pythonnet 3.2.1: Python 3.11–3.15). Kurulu değilse uygulama
+# klasik arayüzle açılır.
+pywebview>=6.2
+
+# Klasik arayüz (python main.py --legacy)
 customtkinter>=5.2.0
 Pillow>=10.0.0
 
